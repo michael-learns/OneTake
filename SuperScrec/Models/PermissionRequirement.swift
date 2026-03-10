@@ -1,0 +1,111 @@
+import Foundation
+
+struct PermissionRequirement: Identifiable, Equatable {
+    let kind: CapturePermissionKind
+    let status: CapturePermissionStatus
+    let isRequiredForCurrentTask: Bool
+    let blocksRecording: Bool
+    let description: String
+
+    var id: CapturePermissionKind { kind }
+
+    var statusTitle: String {
+        switch status {
+        case .authorized:
+            return "Allowed"
+        case .notDetermined:
+            return "Needs Request"
+        case .denied:
+            return "Blocked"
+        case .unknown:
+            return "Unknown"
+        }
+    }
+
+    var badgeTitle: String {
+        if blocksRecording {
+            return "Required to Record"
+        }
+        if isRequiredForCurrentTask {
+            return "Required for Current Setup"
+        }
+        return "Optional"
+    }
+
+    var primaryActionTitle: String {
+        switch status {
+        case .notDetermined:
+            return "Request"
+        case .authorized:
+            return "Manage"
+        case .denied, .unknown:
+            return "Open System Settings"
+        }
+    }
+
+    var showsRefreshAction: Bool {
+        status != .authorized
+    }
+}
+
+enum PermissionRequirementBuilder {
+    static func rows(
+        permissionState: CapturePermissionState,
+        cameraEnabled: Bool,
+        microphoneEnabled: Bool,
+        zoomHotkeyMode: ZoomHotkeyMode
+    ) -> [PermissionRequirement] {
+        [
+            PermissionRequirement(
+                kind: .screenRecording,
+                status: permissionState.screenRecording,
+                isRequiredForCurrentTask: true,
+                blocksRecording: permissionState.screenRecording != .authorized,
+                description: "Required to capture your display or selected window."
+            ),
+            PermissionRequirement(
+                kind: .camera,
+                status: permissionState.camera,
+                isRequiredForCurrentTask: cameraEnabled,
+                blocksRecording: cameraEnabled && permissionState.camera != .authorized,
+                description: cameraEnabled
+                    ? "Required because Camera overlay is turned on."
+                    : "Optional unless you enable the presenter camera bubble."
+            ),
+            PermissionRequirement(
+                kind: .microphone,
+                status: permissionState.microphone,
+                isRequiredForCurrentTask: microphoneEnabled,
+                blocksRecording: microphoneEnabled && permissionState.microphone != .authorized,
+                description: microphoneEnabled
+                    ? "Required because Microphone is turned on."
+                    : "Optional unless you enable narration capture."
+            ),
+            PermissionRequirement(
+                kind: .accessibility,
+                status: permissionState.accessibility,
+                isRequiredForCurrentTask: zoomHotkeyMode == .modifierOnly,
+                blocksRecording: false,
+                description: zoomHotkeyMode == .modifierOnly
+                    ? "Required for modifier-only zoom triggers like Shift or Fn."
+                    : "Optional unless you switch zoom to a modifier-only trigger."
+            )
+        ]
+    }
+
+    static func blockingKinds(
+        permissionState: CapturePermissionState,
+        cameraEnabled: Bool,
+        microphoneEnabled: Bool,
+        zoomHotkeyMode: ZoomHotkeyMode
+    ) -> [CapturePermissionKind] {
+        rows(
+            permissionState: permissionState,
+            cameraEnabled: cameraEnabled,
+            microphoneEnabled: microphoneEnabled,
+            zoomHotkeyMode: zoomHotkeyMode
+        )
+        .filter(\.blocksRecording)
+        .map(\.kind)
+    }
+}
