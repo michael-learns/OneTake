@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import VideoToolbox
 
 enum ExportCodec {
     case h264
@@ -12,6 +13,15 @@ enum ExportCodec {
             return .h264
         case .hevc:
             return .hevc
+        }
+    }
+
+    var profileLevel: String {
+        switch self {
+        case .h264:
+            return AVVideoProfileLevelH264HighAutoLevel
+        case .hevc:
+            return kVTProfileLevel_HEVC_Main_AutoLevel as String
         }
     }
 }
@@ -36,9 +46,7 @@ enum ExportPreset: String, CaseIterable, Identifiable {
 
     var codec: ExportCodec {
         switch self {
-        case .standard1080p, .high1440p:
-            return .h264
-        case .high4K:
+        case .standard1080p, .high1440p, .high4K:
             return .hevc
         }
     }
@@ -65,14 +73,14 @@ enum ExportPreset: String, CaseIterable, Identifiable {
         }
     }
 
-    var averageBitRate: Int {
+    private var referenceAverageBitRate: Int {
         switch self {
         case .standard1080p:
-            return 10_000_000
+            return 1_400_000
         case .high1440p:
-            return 18_000_000
+            return 3_500_000
         case .high4K:
-            return 32_000_000
+            return 8_500_000
         }
     }
 
@@ -106,6 +114,33 @@ enum ExportPreset: String, CaseIterable, Identifiable {
 
     func effectiveFPS(for sourceFPS: Int = 60) -> Int {
         min(preferredFPS, sourceFPS)
+    }
+
+    func averageBitRate(for sourceSize: CGSize, sourceFPS: Int = 60) -> Int {
+        let outputSize = outputSize(for: sourceSize)
+        let outputPixelCount = max(outputSize.width * outputSize.height, 1)
+        let presetPixelCount = max(maxCanvasSize.width * maxCanvasSize.height, 1)
+        let resolutionScale = outputPixelCount / presetPixelCount
+        let frameRateScale = CGFloat(effectiveFPS(for: sourceFPS)) / CGFloat(preferredFPS)
+        let scaledBitRate = CGFloat(referenceAverageBitRate) * resolutionScale * frameRateScale
+        return max(Int(scaledBitRate.rounded()), 600_000)
+    }
+
+    func compressionProperties(for sourceSize: CGSize, sourceFPS: Int = 60) -> [String: Any] {
+        let effectiveFrameRate = effectiveFPS(for: sourceFPS)
+        var properties: [String: Any] = [
+            AVVideoProfileLevelKey: codec.profileLevel,
+            kVTCompressionPropertyKey_AverageBitRate as String: averageBitRate(for: sourceSize, sourceFPS: sourceFPS),
+            kVTCompressionPropertyKey_ExpectedFrameRate as String: effectiveFrameRate,
+            kVTCompressionPropertyKey_MaxKeyFrameInterval as String: max(effectiveFrameRate * 2, 30),
+            kVTCompressionPropertyKey_RealTime as String: true
+        ]
+
+        if codec == .h264 {
+            properties[AVVideoH264EntropyModeKey] = AVVideoH264EntropyModeCABAC
+        }
+
+        return properties
     }
 }
 

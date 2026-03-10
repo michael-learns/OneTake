@@ -17,6 +17,8 @@ struct PermissionRequirement: Identifiable, Equatable {
             return "Needs Request"
         case .denied:
             return "Blocked"
+        case .restartRequired:
+            return "Restart Required"
         case .unknown:
             return "Unknown"
         }
@@ -38,13 +40,25 @@ struct PermissionRequirement: Identifiable, Equatable {
             return "Request"
         case .authorized:
             return "Manage"
+        case .restartRequired:
+            return "Quit SuperScrec"
         case .denied, .unknown:
-            return "Open System Settings"
+            switch kind {
+            case .screenRecording, .accessibility:
+                return "Request Again"
+            case .camera, .microphone:
+                return "Open System Settings"
+            }
         }
     }
 
     var showsRefreshAction: Bool {
-        status != .authorized
+        switch status {
+        case .authorized, .restartRequired:
+            return false
+        case .notDetermined, .denied, .unknown:
+            return true
+        }
     }
 }
 
@@ -61,7 +75,9 @@ enum PermissionRequirementBuilder {
                 status: permissionState.screenRecording,
                 isRequiredForCurrentTask: true,
                 blocksRecording: permissionState.screenRecording != .authorized,
-                description: "Required to capture your display or selected window."
+                description: permissionState.screenRecording == .restartRequired
+                    ? "macOS needs SuperScrec to quit and reopen before screen capture becomes available."
+                    : "Required to capture your display or selected window."
             ),
             PermissionRequirement(
                 kind: .camera,

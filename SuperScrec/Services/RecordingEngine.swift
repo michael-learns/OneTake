@@ -8,6 +8,8 @@ enum RecordingEngineError: LocalizedError {
     case assetWriterUnavailable
     case outputBufferUnavailable
     case recordingNotActive
+    case microphoneCaptureUnavailable(String)
+    case audioWriteFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +21,10 @@ enum RecordingEngineError: LocalizedError {
             return "The recording frame buffer could not be allocated."
         case .recordingNotActive:
             return "No recording is currently active."
+        case let .microphoneCaptureUnavailable(message):
+            return "Microphone capture failed. \(message)"
+        case let .audioWriteFailed(message):
+            return "Audio capture failed. \(message)"
         }
     }
 }
@@ -31,6 +37,7 @@ final class RecordingEngine: NSObject {
     private let zoomController: ZoomController
     private let compositor = Compositor()
     private let cameraCaptureService = CameraCaptureService()
+    private let microphoneCaptureService = MicrophoneCaptureService()
     private let screenQueue = DispatchQueue(label: "SuperScrec.screen-stream")
     private let audioQueue = DispatchQueue(label: "SuperScrec.system-audio-stream")
     private let stateLock = NSLock()
@@ -43,9 +50,12 @@ final class RecordingEngine: NSObject {
     private var sourceFrame = CGRect.zero
     private var cameraVisible = true
     private var microphoneMuted = false
+    private var microphoneSelection: MicrophoneSelection = .systemDefault
+    private var systemAudioEnabled = false
     private var cameraLayout = CameraLayoutState.default
     private var clickHighlightEnabled = false
     private var isRecording = false
+    private var isHandlingFailure = false
     private var lastPreviewTime: CFTimeInterval = 0
 
     init(sourceProvider: ScreenCaptureSourceProvider, zoomController: ZoomController) {
@@ -53,6 +63,7 @@ final class RecordingEngine: NSObject {
         self.zoomController = zoomController
         super.init()
         cameraCaptureService.delegate = self
+        microphoneCaptureService.delegate = self
     }
 
     @MainActor
@@ -62,18 +73,35 @@ final class RecordingEngine: NSObject {
         outputSize = config.exportPreset.outputSize(for: resolved.target.pixelSize)
         cameraVisible = config.cameraEnabled
         microphoneMuted = !config.microphoneEnabled
+        microphoneSelection = config.microphoneSelection
+        systemAudioEnabled = config.systemAudioEnabled
         cameraLayout = config.cameraLayout
         clickHighlightEnabled = config.clickHighlightEnabled
+        stateLock.withLock {
+            isHandlingFailure = false
+        }
 
         let writer = try AssetWriterCoordinator(config: config, sourceSize: resolved.target.pixelSize)
+        writer.onAudioWriteFailed = { [weak self] error in
+            self?.handle(error: RecordingEngineError.audioWriteFailed(error.localizedDescription))
+        }
         assetWriter = writer
-        audioMixer = AudioMixerCoordinator(
-            microphoneEnabled: config.microphoneEnabled,
-            systemAudioEnabled: config.systemAudioEnabled,
-            appendMixedSampleBuffer: { [weak self] sampleBuffer in
-                self?.assetWriter?.appendMixedAudio(sampleBuffer)
+        if config.microphoneEnabled || config.systemAudioEnabled {
+            let mixer = AudioMixerCoordinator(
+                microphoneEnabled: config.microphoneEnabled,
+                systemAudioEnabled: config.systemAudioEnabled,
+                appendMixedSampleBuffer: { [weak self] sampleBuffer in
+                    self?.assetWriter?.appendMixedAudio(sampleBuffer)
+                }
+            )
+            mixer.setMicrophoneMuted(!config.microphoneEnabled)
+            mixer.onAudioError = { [weak self] error in
+                self?.handle(error: RecordingEngineError.audioWriteFailed(error.localizedDescription))
             }
-        )
+            audioMixer = mixer
+        } else {
+            audioMixer = nil
+        }
 
         let streamConfiguration = SCStreamConfiguration()
         streamConfiguration.width = Int(resolved.target.pixelSize.width)
@@ -94,13 +122,33 @@ final class RecordingEngine: NSObject {
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
         }
 
-        if config.cameraEnabled || config.microphoneEnabled {
-            try cameraCaptureService.start(cameraEnabled: config.cameraEnabled, microphoneEnabled: config.microphoneEnabled)
-        }
+        do {
+            try await stream.startCapture()
 
-        try await stream.startCapture()
-        stateLock.withLock {
-            isRecording = true
+            if config.cameraEnabled {
+                try cameraCaptureService.start(cameraEnabled: true)
+            }
+
+            if config.microphoneEnabled {
+                do {
+                    try microphoneCaptureService.start(microphoneSelection: config.microphoneSelection)
+                } catch {
+                    throw RecordingEngineError.microphoneCaptureUnavailable(error.localizedDescription)
+                }
+            }
+
+            stateLock.withLock {
+                isRecording = true
+            }
+        } catch {
+            try? await stream.stopCapture()
+            cameraCaptureService.stop()
+            microphoneCaptureService.stop()
+            self.stream = nil
+            self.assetWriter = nil
+            self.audioMixer = nil
+            onPreviewChanged?(.empty)
+            throw error
         }
     }
 
@@ -110,10 +158,15 @@ final class RecordingEngine: NSObject {
             throw RecordingEngineError.recordingNotActive
         }
 
+        stateLock.withLock {
+            isHandlingFailure = false
+        }
+
         if let stream {
             try? await stream.stopCapture()
         }
         cameraCaptureService.stop()
+        microphoneCaptureService.stop()
         audioMixer?.finish()
         stateLock.withLock {
             isRecording = false
@@ -137,6 +190,17 @@ final class RecordingEngine: NSObject {
         stateLock.withLock {
             microphoneMuted = isMuted
         }
+        audioMixer?.setMicrophoneMuted(isMuted)
+    }
+
+    func updateMicrophoneSelection(_ selection: MicrophoneSelection) throws {
+        let shouldReconfigureCapture = stateLock.withLock { () -> Bool in
+            microphoneSelection = selection
+            return isRecording && !microphoneMuted
+        }
+
+        guard shouldReconfigureCapture else { return }
+        try microphoneCaptureService.updateMicrophoneSelection(selection)
     }
 
     func updateCameraLayout(_ layout: CameraLayoutState) {
@@ -152,7 +216,39 @@ final class RecordingEngine: NSObject {
     }
 
     private func handle(error: Error) {
-        onRecordingFailed?(error)
+        let shouldHandle = stateLock.withLock { () -> Bool in
+            guard !isHandlingFailure else { return false }
+            isHandlingFailure = true
+            isRecording = false
+            latestCameraImage = nil
+            return true
+        }
+
+        guard shouldHandle else { return }
+
+        let stream = self.stream
+        let assetWriter = self.assetWriter
+        self.stream = nil
+        self.assetWriter = nil
+        self.audioMixer = nil
+        cameraCaptureService.stop()
+        microphoneCaptureService.stop()
+        onPreviewChanged?(.empty)
+
+        let notifyFailure = { [weak self] in
+            if let onRecordingFailed = self?.onRecordingFailed {
+                onRecordingFailed(error)
+            }
+        }
+
+        guard let stream else {
+            assetWriter?.cancelWriting(completion: notifyFailure)
+            return
+        }
+
+        stream.stopCapture { _ in
+            assetWriter?.cancelWriting(completion: notifyFailure)
+        }
     }
 }
 
@@ -162,17 +258,28 @@ extension RecordingEngine: CameraCaptureServiceDelegate {
             latestCameraImage = image
         }
     }
+}
 
-    func cameraCaptureService(_ service: CameraCaptureService, didOutputAudio sampleBuffer: CMSampleBuffer) {
-        let state = stateSnapshot()
-        guard !state.microphoneMuted else { return }
+extension RecordingEngine: MicrophoneCaptureServiceDelegate {
+    func microphoneCaptureService(_ service: MicrophoneCaptureService, didOutputAudio sampleBuffer: CMSampleBuffer) {
         audioMixer?.append(sampleBuffer: sampleBuffer, source: .microphone)
+    }
+
+    func microphoneCaptureService(_ service: MicrophoneCaptureService, didFailWithError error: Error) {
+        handle(error: RecordingEngineError.microphoneCaptureUnavailable(error.localizedDescription))
     }
 }
 
 extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of outputType: SCStreamOutputType) {
-        guard CMSampleBufferDataIsReady(sampleBuffer) else { return }
+        guard CMSampleBufferDataIsReady(sampleBuffer) else {
+#if DEBUG
+            if outputType == .audio {
+                NSLog("SuperScrec.recording-engine system-audio sample dropped because data was not ready")
+            }
+#endif
+            return
+        }
 
         switch outputType {
         case .screen:
@@ -210,6 +317,14 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
                 zoomSnapshot: zoomSnapshot
             )
         case .audio:
+            if !systemAudioEnabled {
+                break
+            }
+
+#if DEBUG
+            debugLogStreamAudioSampleBuffer(sampleBuffer, label: "system-audio")
+#endif
+
             audioMixer?.append(sampleBuffer: sampleBuffer, source: .system)
         case .microphone:
             break
@@ -221,6 +336,26 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         handle(error: error)
     }
+
+#if DEBUG
+    private func debugLogStreamAudioSampleBuffer(_ sampleBuffer: CMSampleBuffer, label: String) {
+        guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) else {
+            NSLog("SuperScrec.recording-engine %@ formatDescription=nil samples=%d", label, CMSampleBufferGetNumSamples(sampleBuffer))
+            return
+        }
+
+        let format = AVAudioFormat(cmAudioFormatDescription: formatDescription)
+        NSLog(
+            "SuperScrec.recording-engine %@ samples=%d rate=%.0f channels=%d format=%d interleaved=%@",
+            label,
+            CMSampleBufferGetNumSamples(sampleBuffer),
+            format.sampleRate,
+            format.channelCount,
+            format.commonFormat.rawValue,
+            format.isInterleaved.description
+        )
+    }
+#endif
 
     private func emitPreview(
         screenPixelBuffer: CVPixelBuffer,

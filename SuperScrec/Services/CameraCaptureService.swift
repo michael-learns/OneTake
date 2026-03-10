@@ -1,11 +1,10 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreImage
 import Foundation
 import ImageIO
 
 protocol CameraCaptureServiceDelegate: AnyObject {
     func cameraCaptureService(_ service: CameraCaptureService, didOutputVideo image: CIImage)
-    func cameraCaptureService(_ service: CameraCaptureService, didOutputAudio sampleBuffer: CMSampleBuffer)
 }
 
 final class CameraCaptureService: NSObject {
@@ -14,10 +13,9 @@ final class CameraCaptureService: NSObject {
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "SuperScrec.camera-session")
     private let videoOutputQueue = DispatchQueue(label: "SuperScrec.camera-video-output")
-    private let audioOutputQueue = DispatchQueue(label: "SuperScrec.camera-audio-output")
 
-    func start(cameraEnabled: Bool, microphoneEnabled: Bool) throws {
-        try configureSession(cameraEnabled: cameraEnabled, microphoneEnabled: microphoneEnabled)
+    func start(cameraEnabled: Bool) throws {
+        try configureSession(cameraEnabled: cameraEnabled)
         sessionQueue.async { [session] in
             guard !session.isRunning else { return }
             session.startRunning()
@@ -31,8 +29,9 @@ final class CameraCaptureService: NSObject {
         }
     }
 
-    private func configureSession(cameraEnabled: Bool, microphoneEnabled: Bool) throws {
+    private func configureSession(cameraEnabled: Bool) throws {
         session.beginConfiguration()
+        defer { session.commitConfiguration() }
         session.inputs.forEach { session.removeInput($0) }
         session.outputs.forEach { session.removeOutput($0) }
         session.sessionPreset = .high
@@ -64,32 +63,13 @@ final class CameraCaptureService: NSObject {
                 }
             }
         }
-
-        if microphoneEnabled, let microphone = AVCaptureDevice.default(for: .audio) {
-            let input = try AVCaptureDeviceInput(device: microphone)
-            if session.canAddInput(input) {
-                session.addInput(input)
-            }
-
-            let output = AVCaptureAudioDataOutput()
-            output.setSampleBufferDelegate(self, queue: audioOutputQueue)
-            if session.canAddOutput(output) {
-                session.addOutput(output)
-            }
-        }
-
-        session.commitConfiguration()
     }
 }
 
-extension CameraCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+extension CameraCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        if output is AVCaptureVideoDataOutput {
-            guard let image = makeNormalizedImage(from: sampleBuffer, connection: connection) else { return }
-            delegate?.cameraCaptureService(self, didOutputVideo: image)
-        } else {
-            delegate?.cameraCaptureService(self, didOutputAudio: sampleBuffer)
-        }
+        guard let image = makeNormalizedImage(from: sampleBuffer, connection: connection) else { return }
+        delegate?.cameraCaptureService(self, didOutputVideo: image)
     }
 
     private func makeNormalizedImage(from sampleBuffer: CMSampleBuffer, connection: AVCaptureConnection) -> CIImage? {

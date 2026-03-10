@@ -6,6 +6,7 @@ enum CapturePermissionStatus: String {
     case authorized
     case denied
     case notDetermined
+    case restartRequired
 }
 
 enum CapturePermissionKind: String, CaseIterable, Identifiable {

@@ -1,277 +1,416 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                permissionSection
-                recordingSection
-                cameraSection
-                shortcutSection
-                exitSection
+        NavigationSplitView {
+            List(AppSection.allCases, selection: selectedSectionBinding) { section in
+                Label(section.title, systemImage: section.systemImage)
+                    .tag(section)
             }
-            .padding(24)
+            .scrollContentBackground(.hidden)
+            .background(AppBackdrop())
+            .navigationTitle("SuperScrec")
+            .listStyle(.sidebar)
+        } detail: {
+            ZStack {
+                AppBackdrop()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        switch appState.selectedAppSection {
+                        case .recording:   RecordingManagementView()
+                        case .permissions: PermissionCenterView()
+                        case .shortcuts:   ShortcutManagementView()
+                        case .camera:      CameraManagementView()
+                        case .general:     GeneralManagementView()
+                        }
+                    }
+                    .padding(24)
+                    .font(.appFont(13))
+                }
+            }
+            .navigationTitle(appState.selectedAppSection.title)
         }
-        .background(
-            LinearGradient(
-                colors: [
-                    Color(nsColor: .windowBackgroundColor),
-                    Color(nsColor: .underPageBackgroundColor)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-        .sheet(isPresented: $appState.isPermissionCenterPresented) {
-            PermissionCenterView()
-                .environmentObject(appState)
+        .onAppear {
+            appState.refreshMicrophones()
+            appState.installMainWindowPresenter { [weak appState] section in
+                appState?.selectedAppSection = section
+                openWindow(id: "main-window", value: "main")
+            }
         }
     }
 
-    private var permissionSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Permissions")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-            Text("If you denied a permission earlier, open the Permission Center to get back to the exact System Settings screen and refresh the status here.")
-                .foregroundStyle(.secondary)
+    private var selectedSectionBinding: Binding<AppSection?> {
+        Binding(
+            get: { appState.selectedAppSection },
+            set: { if let v = $0 { appState.selectedAppSection = v } }
+        )
+    }
+}
 
-            ForEach(appState.permissionCenterRows) { requirement in
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(requirement.kind.title)
-                            .fontWeight(.medium)
-                        Text(requirement.statusTitle)
+// MARK: - Recording
+
+private struct RecordingManagementView: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeader("Recording")
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Ready State")
+                                .font(.appFont(14, weight: .semibold))
+                            Text(appState.statusMessage)
+                                .font(.appFont(12))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        FlatBadge(
+                            title: appState.canStartRecording ? "READY" : "ACTION NEEDED",
+                            color: appState.canStartRecording ? .green : .orange
+                        )
+                    }
+
+                    if !appState.blockingPermissionsForCurrentRecordingAttempt.isEmpty {
+                        Button("Open Permissions") { appState.openPermissionCenter() }
+                            .buttonStyle(FlatPrimaryButtonStyle())
+                    }
+                }
+            }
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Capture Source")
+                        .font(.appFont(14, weight: .semibold))
+
+                    Picker("Source", selection: $appState.selectedTargetID) {
+                        ForEach(appState.availableTargets) { target in
+                            VStack(alignment: .leading) {
+                                Text(target.title)
+                                Text(target.detail)
+                            }
+                            .tag(Optional(target.id))
+                        }
+                    }
+                    .pickerStyle(.menu)
+
+                    if let selectedTarget = appState.selectedTarget {
+                        InfoRow(label: "Selected", value: selectedTarget.title)
+                        InfoRow(label: "Detail",   value: selectedTarget.detail)
+                        InfoRow(
+                            label: "Canvas",
+                            value: "\(Int(selectedTarget.pixelSize.width)) × \(Int(selectedTarget.pixelSize.height))"
+                        )
+                    } else {
+                        Text("No display or window is currently selected.")
+                            .font(.appFont(12))
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Text(requirement.badgeTitle)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
-                }
-                .padding(14)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
 
-            HStack {
-                Button("Open Permission Center") {
-                    appState.openPermissionCenter()
-                }
-                .buttonStyle(.borderedProminent)
-
-                Button("Refresh Status") {
-                    Task { await appState.refreshPermissionCenter() }
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-    }
-
-    private var recordingSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Recording")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-
-            HStack(spacing: 16) {
-                Picker("Preset", selection: $appState.exportPreset) {
-                    ForEach(ExportPreset.allCases) { preset in
-                        Text(preset.title)
-                            .tag(preset)
-                    }
-                }
-                .pickerStyle(.menu)
-
-                Toggle("System Audio", isOn: $appState.systemAudioEnabled)
-                Toggle("Click Pulse", isOn: $appState.clickHighlightEnabled)
-            }
-
-            HStack(spacing: 16) {
-                Button("Open Save Folder") {
-                    appState.openSaveFolder()
-                }
-
-                Text(appState.saveFolderURL.path(percentEncoded: false))
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    private var cameraSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Camera Card")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-
-            HStack(spacing: 12) {
-                Picker("Size", selection: Binding(
-                    get: { appState.cameraLayout.size },
-                    set: { appState.updateCameraSize($0) }
-                )) {
-                    ForEach(CameraCardSize.allCases) { size in
-                        Text(size.title).tag(size)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Button("Reset Position") {
-                    appState.resetCameraPosition()
-                }
-            }
-
-            Toggle("White border", isOn: Binding(
-                get: { appState.cameraLayout.showsBorder },
-                set: { _ in appState.toggleCameraBorder() }
-            ))
-
-            CameraLayoutPreview(
-                layout: appState.cameraLayout,
-                onDragStart: { appState.beginPreviewDrag() },
-                onDragChange: { translation, size in
-                    appState.updatePreviewDrag(translation: translation, in: size)
-                },
-                onDragEnd: { appState.endPreviewDrag() }
-            )
-            .frame(height: 190)
-        }
-    }
-
-    private var shortcutSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Global Shortcuts")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Zoom Trigger")
-                    .font(.system(size: 14, weight: .semibold))
-
-                Picker("Trigger", selection: Binding(
-                    get: { appState.zoomHotkeyPreference.mode },
-                    set: { appState.updateZoomHotkeyMode($0) }
-                )) {
-                    ForEach(ZoomHotkeyMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                switch appState.zoomHotkeyPreference.mode {
-                case .combo:
                     HStack {
-                        Text("Shortcut")
+                        Button("Refresh Sources") { Task { await appState.refreshSources() } }
+                            .buttonStyle(FlatSecondaryButtonStyle())
                         Spacer()
-                        ZoomHotkeyRecorderField(combo: appState.zoomHotkeyPreference.combo) { combo in
-                            appState.updateZoomHotkeyCombo(combo)
-                        }
-                        .frame(width: 220, height: 30)
-                    }
-                case .modifierOnly:
-                    HStack {
-                        Text("Modifier")
-                        Spacer()
-                        Picker("Modifier", selection: Binding(
-                            get: { appState.zoomHotkeyPreference.modifier },
-                            set: { appState.updateZoomHotkeyModifier($0) }
-                        )) {
-                            ForEach(ZoomModifierKey.allCases) { modifier in
-                                Text(modifier.title).tag(modifier)
+                        Picker("Preset", selection: $appState.exportPreset) {
+                            ForEach(ExportPreset.allCases) { preset in
+                                Text(preset.title).tag(preset)
                             }
                         }
                         .pickerStyle(.menu)
-                        .frame(width: 220)
+                        .frame(width: 200)
                     }
+                }
+            }
 
-                    if let warning = appState.zoomHotkeyWarningMessage {
-                        Text(warning)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.orange)
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Output")
+                        .font(.appFont(14, weight: .semibold))
 
-                        HStack(spacing: 12) {
-                            Button("Allow Accessibility Access") {
-                                appState.requestModifierHotkeyPermission()
-                            }
-                            Button("System Settings") {
-                                appState.openSystemSettings(for: .accessibility)
-                            }
+                    InfoRow(label: "Save Folder", value: appState.saveFolderURL.path(percentEncoded: false))
+
+                    HStack(spacing: 8) {
+                        Button("Open Save Folder") { appState.openSaveFolder() }
+                            .buttonStyle(FlatSecondaryButtonStyle())
+                        if appState.lastOutputURL != nil {
+                            Button("Reveal Last Recording") { appState.revealLastRecording() }
+                                .buttonStyle(FlatSecondaryButtonStyle())
                         }
                     }
                 }
-
-                HStack {
-                    Text("Current")
-                    Spacer()
-                    Text(appState.zoomShortcutDisplayLong)
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                }
-
-                HStack {
-                    Text("Status")
-                    Spacer()
-                    Text(appState.zoomHotkeyStatusText)
-                        .foregroundStyle(
-                            appState.zoomHotkeyIsAvailable
-                                ? AnyShapeStyle(.secondary)
-                                : AnyShapeStyle(.orange)
-                        )
-                        .font(.system(size: 12, weight: .medium))
-                }
-
-                Button("Reset to Default") {
-                    appState.resetZoomHotkeyPreference()
-                }
-            }
-            .padding(14)
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-            Text("Other Shortcuts")
-                .font(.system(size: 14, weight: .semibold))
-
-            ForEach(appState.otherShortcutDescriptions) { shortcut in
-                HStack {
-                    Text(shortcut.title)
-                    Spacer()
-                    Text(shortcut.display)
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                }
-                .padding(.vertical, 4)
             }
 
-            Text("Hold Focus Zoom is the main zoom gesture while recording. The live presenter bubble previews the zoomed area, but the exported recording keeps your face in the bubble while the screen zooms behind it.")
-                .font(.system(size: 12, weight: .medium))
+            Text("Recording controls stay in the menu bar for the fastest start and stop workflow. This window is for setup and management.")
+                .font(.appFont(12))
                 .foregroundStyle(.secondary)
         }
     }
+}
 
-    private var exitSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Exit")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+// MARK: - Shortcuts
 
-            Text("You can quit directly from the menu bar panel. If a recording is active, SuperScrec will finalize it before exiting.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+private struct ShortcutManagementView: View {
+    @EnvironmentObject private var appState: AppState
 
-            Button(role: .destructive) {
-                appState.quitApplication()
-            } label: {
-                Text(quitActionTitle)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeader("Shortcuts")
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Zoom Trigger")
+                        .font(.appFont(14, weight: .semibold))
+
+                    Picker("Trigger", selection: Binding(
+                        get: { appState.zoomHotkeyPreference.mode },
+                        set: { appState.updateZoomHotkeyMode($0) }
+                    )) {
+                        ForEach(ZoomHotkeyMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    switch appState.zoomHotkeyPreference.mode {
+                    case .combo:
+                        HStack {
+                            Text("Shortcut").font(.appFont(13))
+                            Spacer()
+                            ZoomHotkeyRecorderField(combo: appState.zoomHotkeyPreference.combo) { combo in
+                                appState.updateZoomHotkeyCombo(combo)
+                            }
+                            .frame(width: 220, height: 30)
+                        }
+                    case .modifierOnly:
+                        HStack {
+                            Text("Modifier").font(.appFont(13))
+                            Spacer()
+                            Picker("Modifier", selection: Binding(
+                                get: { appState.zoomHotkeyPreference.modifier },
+                                set: { appState.updateZoomHotkeyModifier($0) }
+                            )) {
+                                ForEach(ZoomModifierKey.allCases) { modifier in
+                                    Text(modifier.title).tag(modifier)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .frame(width: 220)
+                        }
+
+                        if let warning = appState.zoomHotkeyWarningMessage {
+                            Text(warning)
+                                .font(.appFont(12))
+                                .foregroundStyle(.orange)
+
+                            HStack(spacing: 8) {
+                                Button("Allow Accessibility Access") {
+                                    appState.requestModifierHotkeyPermission()
+                                }
+                                .buttonStyle(FlatPrimaryButtonStyle())
+
+                                Button("System Settings") {
+                                    appState.openSystemSettings(for: .accessibility)
+                                }
+                                .buttonStyle(FlatSecondaryButtonStyle())
+                            }
+                        }
+                    }
+
+                    InfoRow(label: "Current", value: appState.zoomShortcutDisplayLong)
+                    InfoRow(label: "Status",  value: appState.zoomHotkeyStatusText)
+
+                    Button("Reset to Default") { appState.resetZoomHotkeyPreference() }
+                        .buttonStyle(FlatSecondaryButtonStyle())
+                }
             }
-            .buttonStyle(.bordered)
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Other Shortcuts")
+                        .font(.appFont(14, weight: .semibold))
+
+                    ForEach(appState.otherShortcutDescriptions) { shortcut in
+                        InfoRow(label: shortcut.title, value: shortcut.display)
+                    }
+                }
+            }
         }
     }
-    private var quitActionTitle: String {
-        switch appState.recordingState {
-        case .recording, .stopping:
-            return "Finish Recording & Quit"
-        case .countdown:
-            return "Cancel & Quit"
-        case .idle, .failed:
-            return "Quit SuperScrec"
+}
+
+// MARK: - Camera
+
+private struct CameraManagementView: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeader("Camera")
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Presenter Bubble")
+                        .font(.appFont(14, weight: .semibold))
+
+                    HStack(spacing: 10) {
+                        Picker("Size", selection: Binding(
+                            get: { appState.cameraLayout.size },
+                            set: { appState.updateCameraSize($0) }
+                        )) {
+                            ForEach(CameraCardSize.allCases) { size in
+                                Text(size.title).tag(size)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        Button("Reset Position") { appState.resetCameraPosition() }
+                            .buttonStyle(FlatSecondaryButtonStyle())
+                    }
+
+                    Toggle("White border", isOn: Binding(
+                        get: { appState.cameraLayout.showsBorder },
+                        set: { _ in appState.toggleCameraBorder() }
+                    ))
+
+                    CameraLayoutPreview(
+                        layout: appState.cameraLayout,
+                        onDragStart: { appState.beginPreviewDrag() },
+                        onDragChange: { translation, size in
+                            appState.updatePreviewDrag(translation: translation, in: size)
+                        },
+                        onDragEnd: { appState.endPreviewDrag() }
+                    )
+                    .frame(height: 220)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - General
+
+private struct GeneralManagementView: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionHeader("General")
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Capture Options")
+                        .font(.appFont(14, weight: .semibold))
+
+                    Toggle("System audio", isOn: $appState.systemAudioEnabled)
+                        .disabled(appState.recordingState.isActivelyRecording)
+                    Toggle("Click highlight", isOn: $appState.clickHighlightEnabled)
+                    Toggle("Camera overlay enabled by default", isOn: Binding(
+                        get: { appState.cameraEnabled },
+                        set: { _ in appState.toggleCamera() }
+                    ))
+                    Toggle("Microphone enabled by default", isOn: Binding(
+                        get: { appState.microphoneEnabled },
+                        set: { _ in appState.toggleMicrophone() }
+                    ))
+
+                    Picker("Microphone Source", selection: Binding(
+                        get: { appState.selectedMicrophoneSelection.id },
+                        set: { appState.updateMicrophoneSelection(MicrophoneSelection(id: $0)) }
+                    )) {
+                        ForEach(appState.availableMicrophones) { microphone in
+                            Text(microphone.name).tag(microphone.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(!appState.microphoneEnabled)
+
+                    InfoRow(label: "Current Source", value: appState.selectedMicrophoneLabel)
+
+                    Button("Refresh Microphones") { appState.refreshMicrophones() }
+                        .buttonStyle(FlatSecondaryButtonStyle())
+                }
+            }
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Files")
+                        .font(.appFont(14, weight: .semibold))
+
+                    InfoRow(label: "Save Folder", value: appState.saveFolderURL.path(percentEncoded: false))
+
+                    Button("Open Save Folder") { appState.openSaveFolder() }
+                        .buttonStyle(FlatSecondaryButtonStyle())
+                }
+            }
+
+            ManagementCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Application")
+                        .font(.appFont(14, weight: .semibold))
+
+                    Text("SuperScrec remains available in the menu bar for quick recording controls.")
+                        .font(.appFont(12))
+                        .foregroundStyle(.secondary)
+
+                    Button(role: .destructive) {
+                        appState.quitApplication()
+                    } label: {
+                        Text("Quit SuperScrec")
+                    }
+                    .buttonStyle(FlatDestructiveButtonStyle())
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Shared Components
+
+private struct SectionHeader: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.appFont(22, weight: .bold))
+                .foregroundStyle(Color.appTextPrimary)
+            Text("Refined controls and setup designed for a native desktop workflow.")
+                .font(.appFont(12, weight: .medium))
+                .foregroundStyle(Color.appTextSecondary)
+        }
+    }
+}
+
+private struct ManagementCard<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        GlassPanel(cornerRadius: 24, padding: 20) { content }
+    }
+}
+
+private struct InfoRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .top) {
+            Text(label)
+                .font(.appFont(12))
+                .foregroundStyle(Color.appTextSecondary)
+            Spacer(minLength: 16)
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(Color.appTextPrimary)
         }
     }
 }

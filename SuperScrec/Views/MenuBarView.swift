@@ -1,93 +1,100 @@
 import SwiftUI
 
 struct MenuBarView: View {
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             header
-            zoomHint
-            sourceSection
+            Divider()
+            captureSection
+            Divider()
             optionsSection
+            Divider()
             actionsSection
         }
-        .padding(18)
-        .frame(width: 360)
-        .background(.ultraThinMaterial)
+        .padding(14)
+        .frame(width: 340)
+        .onAppear {
+            appState.refreshMicrophones()
+            appState.installMainWindowPresenter { [weak appState] section in
+                appState?.selectedAppSection = section
+                openWindow(id: "main-window", value: "main")
+            }
+        }
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
                 Text("SuperScrec")
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                Text(appState.statusMessage)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer()
-            Text(appState.recordingState.isActivelyRecording ? "REC" : "READY")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(appState.recordingState.isActivelyRecording ? Color.red.opacity(0.18) : Color.primary.opacity(0.08))
-                .clipShape(Capsule())
-        }
-    }
+                    .font(.headline)
 
-    private var zoomHint: some View {
-        HStack(spacing: 10) {
-            Text("Hold \(appState.zoomShortcutDisplayCompact) to zoom at \(String(format: "%.1f", Double(activeZoomScale)))x")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(appState.isZoomHotkeyHeld ? Color.accentColor : .secondary)
-            Spacer()
-            Text("Cycle: ⌃⌥⌘]")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.secondary)
-        }
-        .padding(12)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private var sourceSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Source")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
                 Spacer()
-                Button("Refresh") {
-                    Task { await appState.refreshSources() }
-                }
-                .buttonStyle(.borderless)
+
+                Text(appState.recordingState.isActivelyRecording ? "Recording" : "Ready")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
-            Picker("Source", selection: $appState.selectedTargetID) {
-                ForEach(appState.availableTargets) { target in
-                    VStack(alignment: .leading) {
-                        Text(target.title)
-                        Text(target.detail).font(.caption2)
+            Text(appState.statusMessage)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+    }
+
+    private var captureSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Capture")
+
+            LabeledContent("Source") {
+                Picker("Source", selection: $appState.selectedTargetID) {
+                    if appState.availableTargets.isEmpty {
+                        Text("No source available").tag(Optional<String>.none)
+                    } else {
+                        ForEach(appState.availableTargets) { target in
+                            Text(target.title).tag(Optional(target.id))
+                        }
                     }
-                    .tag(Optional(target.id))
                 }
+                .labelsHidden()
+                .frame(width: 170)
             }
-            .pickerStyle(.menu)
 
-            Picker("Preset", selection: $appState.exportPreset) {
-                ForEach(ExportPreset.allCases) { preset in
-                    Text(preset.title)
-                        .tag(preset)
+            LabeledContent("Preset") {
+                Picker("Preset", selection: $appState.exportPreset) {
+                    ForEach(ExportPreset.allCases) { preset in
+                        Text(preset.title).tag(preset)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(width: 170)
+                .disabled(appState.recordingState.isActivelyRecording)
+            }
+
+            LabeledContent("Zoom") {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(String(format: "%.1f", Double(activeZoomScale)))x")
+                    Text(appState.zoomShortcutDisplayCompact)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .pickerStyle(.segmented)
-            .disabled(appState.recordingState.isActivelyRecording)
+
+            Button("Refresh Sources") {
+                Task { await appState.refreshSources() }
+            }
+            .controlSize(.small)
         }
     }
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Options")
+
             Toggle("Camera overlay", isOn: Binding(
                 get: { appState.cameraEnabled },
                 set: { _ in appState.toggleCamera() }
@@ -98,70 +105,70 @@ struct MenuBarView: View {
                 set: { _ in appState.toggleMicrophone() }
             ))
 
-            Toggle("System audio", isOn: $appState.systemAudioEnabled)
-            Toggle("Click highlight", isOn: $appState.clickHighlightEnabled)
-
-            HStack {
-                Text("Zoom")
-                Spacer()
-                Button("Cycle") {
-                    appState.cycleZoomLevel()
+            LabeledContent("Mic source") {
+                Picker("Mic source", selection: Binding(
+                    get: { appState.selectedMicrophoneSelection.id },
+                    set: { appState.updateMicrophoneSelection(MicrophoneSelection(id: $0)) }
+                )) {
+                    ForEach(appState.availableMicrophones) { microphone in
+                        Text(microphone.name).tag(microphone.id)
+                    }
                 }
+                .labelsHidden()
+                .frame(width: 170)
+                .disabled(!appState.microphoneEnabled)
             }
-            .font(.system(size: 13, weight: .medium))
+
+            Toggle("System audio", isOn: $appState.systemAudioEnabled)
+                .disabled(appState.recordingState.isActivelyRecording)
+            Toggle("Click highlight", isOn: $appState.clickHighlightEnabled)
         }
-        .toggleStyle(.switch)
     }
 
     private var actionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
+            Button(primaryActionTitle) {
                 appState.toggleRecording()
-            } label: {
-                Text(primaryActionTitle)
-                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .tint(appState.recordingState.isActivelyRecording ? .red : .accentColor)
+            .frame(maxWidth: .infinity)
 
             HStack {
-                Button("Settings") {
-                    openSettings()
-                }
-                Button("Permissions") {
-                    appState.openPermissionCenter()
-                }
-                Button("Folder") {
-                    appState.openSaveFolder()
-                }
+                Button("Settings") { appState.openSettings() }
+                Button("Permissions") { appState.openPermissionCenter() }
+                Button("Folder") { appState.openSaveFolder() }
             }
+            .controlSize(.small)
 
             if appState.lastOutputURL != nil {
                 Button("Reveal Last Recording") {
                     appState.revealLastRecording()
                 }
-                .buttonStyle(.link)
+                .controlSize(.small)
             }
 
-            Divider()
-
-            Button(role: .destructive) {
+            Button(quitActionTitle, role: .destructive) {
                 appState.quitApplication()
-            } label: {
-                Text(quitActionTitle)
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .controlSize(.small)
         }
     }
 
     private var primaryActionTitle: String {
         switch appState.recordingState {
-        case .idle, .failed:
-            return "Start Recording"
-        case .countdown:
-            return "Cancel Countdown"
-        case .recording, .stopping:
-            return "Stop Recording"
+        case .idle, .failed: return "Start Recording"
+        case .countdown: return "Cancel Countdown"
+        case .recording, .stopping: return "Stop Recording"
+        }
+    }
+
+    private var quitActionTitle: String {
+        switch appState.recordingState {
+        case .recording, .stopping: return "Finish Recording & Quit"
+        case .countdown: return "Cancel & Quit"
+        case .idle, .failed: return "Quit SuperScrec"
         }
     }
 
@@ -171,14 +178,10 @@ struct MenuBarView: View {
             : appState.selectedZoomScale
     }
 
-    private var quitActionTitle: String {
-        switch appState.recordingState {
-        case .recording, .stopping:
-            return "Finish Recording & Quit"
-        case .countdown:
-            return "Cancel & Quit"
-        case .idle, .failed:
-            return "Quit SuperScrec"
-        }
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textCase(.uppercase)
     }
 }

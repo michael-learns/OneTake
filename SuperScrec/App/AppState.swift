@@ -3,18 +3,60 @@ import Combine
 import Foundation
 import SwiftUI
 
+enum AppSection: String, CaseIterable, Identifiable {
+    case recording
+    case permissions
+    case shortcuts
+    case camera
+    case general
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .recording:
+            return "Recording"
+        case .permissions:
+            return "Permissions"
+        case .shortcuts:
+            return "Shortcuts"
+        case .camera:
+            return "Camera"
+        case .general:
+            return "General"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .recording:
+            return "record.circle"
+        case .permissions:
+            return "lock.shield"
+        case .shortcuts:
+            return "keyboard"
+        case .camera:
+            return "camera"
+        case .general:
+            return "slider.horizontal.3"
+        }
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
 
     @Published var availableTargets: [CaptureTarget] = []
     @Published var selectedTargetID: String?
+    @Published var selectedAppSection: AppSection = .recording
     @Published var exportPreset: ExportPreset = .standard1080p
     @Published var recordingState: RecordingState = .idle
     @Published var permissionState = CapturePermissionState.unknown
-    @Published var isPermissionCenterPresented = false
+    @Published var availableMicrophones: [MicrophoneDeviceOption] = []
     @Published var cameraEnabled = true
     @Published var microphoneEnabled = true
+    @Published var selectedMicrophoneSelection = MicrophoneSelectionStore.load()
     @Published var systemAudioEnabled = false
     @Published var clickHighlightEnabled = false
     @Published var cameraLayout = CameraLayoutState.default
@@ -32,6 +74,18 @@ final class AppState: ObservableObject {
 
     var selectedTarget: CaptureTarget? {
         availableTargets.first(where: { $0.id == selectedTargetID })
+    }
+
+    var selectedMicrophoneLabel: String {
+        switch selectedMicrophoneSelection {
+        case .systemDefault:
+            if let systemDefaultDevice = MicrophoneCaptureService.resolveMicrophone(for: .systemDefault) {
+                return "System Default (\(systemDefaultDevice.localizedName))"
+            }
+            return "System Default"
+        case let .device(id):
+            return availableMicrophones.first(where: { $0.id == id })?.name ?? "Unavailable Microphone"
+        }
     }
 
     var shortcutDescriptions: [ShortcutDefinition] {
@@ -119,12 +173,15 @@ final class AppState: ObservableObject {
 
     private let permissionManager = PermissionManager()
     private let sourceProvider = ScreenCaptureSourceProvider()
+    private let microphoneDeviceProvider: MicrophoneDeviceProvider
     private let zoomController = ZoomController()
     private let recordingEngine: RecordingEngine
     private let shortcutManager = ShortcutManager()
     private let modifierHotkeyMonitor = ModifierHotkeyMonitor()
     private let hudController = HUDWindowController()
+    private var mainWindowPresenter: ((AppSection) -> Void)?
     private var didBootstrap = false
+    private var isAwaitingScreenRecordingRelaunch = false
     private var countdownTask: Task<Void, Never>?
     private var clickMonitor: Any?
     private var localClickMonitor: Any?
@@ -135,7 +192,8 @@ final class AppState: ObservableObject {
     private var presenterDragStartMouseLocation: CGPoint?
     private var previewDragOrigin: CGPoint?
 
-    private init() {
+    init(microphoneDeviceProvider: MicrophoneDeviceProvider = MicrophoneDeviceProvider()) {
+        self.microphoneDeviceProvider = microphoneDeviceProvider
         recordingEngine = RecordingEngine(
             sourceProvider: sourceProvider,
             zoomController: zoomController
@@ -156,24 +214,55 @@ final class AppState: ObservableObject {
         try? FileManager.default.createDirectory(at: saveFolderURL, withIntermediateDirectories: true)
         await refreshPermissions()
         await refreshSources()
+        refreshMicrophones()
     }
 
     func refreshPermissions() async {
-        permissionState = await permissionManager.currentState()
+        var refreshedState = await permissionManager.currentState()
+        if refreshedState.screenRecording == .authorized {
+            isAwaitingScreenRecordingRelaunch = false
+        } else if isAwaitingScreenRecordingRelaunch {
+            refreshedState.screenRecording = .restartRequired
+        }
+
+        permissionState = refreshedState
         configureZoomHotkeyHandling()
     }
 
     func refreshSources() async {
+        guard permissionState.screenRecording == .authorized else {
+            availableTargets = []
+            selectedTargetID = nil
+            statusMessage = blockedCaptureSourceStatusMessage()
+            return
+        }
+
         do {
             let targets = try await sourceProvider.refreshTargets()
             availableTargets = targets
             if selectedTargetID == nil || targets.contains(where: { $0.id == selectedTargetID }) == false {
                 selectedTargetID = targets.first?.id
             }
-            statusMessage = targets.isEmpty ? "No displays or windows available." : "Ready"
+            statusMessage = targets.isEmpty ? "No displays or windows available." : readyStatusMessage()
         } catch {
             availableTargets = []
             statusMessage = error.localizedDescription
+        }
+    }
+
+    func refreshMicrophones() {
+        let microphones = microphoneDeviceProvider.availableMicrophones()
+        availableMicrophones = microphones
+
+        if case let .device(id) = selectedMicrophoneSelection,
+           microphones.contains(where: { $0.id == id }) == false {
+            selectedMicrophoneSelection = .systemDefault
+            persistMicrophoneSelection()
+            statusMessage = "Selected microphone unavailable. Falling back to System Default."
+        } else if selectedTarget != nil {
+            statusMessage = readyStatusMessage()
+        } else if permissionState.screenRecording != .authorized {
+            statusMessage = blockedCaptureSourceStatusMessage()
         }
     }
 
@@ -187,7 +276,19 @@ final class AppState: ObservableObject {
     }
 
     func openSettings() {
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        refreshMicrophones()
+        openMainWindow(section: .general)
+    }
+
+    func installMainWindowPresenter(_ presenter: @escaping (AppSection) -> Void) {
+        mainWindowPresenter = presenter
+    }
+
+    func openMainWindow(section: AppSection? = nil) {
+        refreshMicrophones()
+        let targetSection = section ?? selectedAppSection
+        selectedAppSection = targetSection
+        mainWindowPresenter?(targetSection)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -269,27 +370,23 @@ final class AppState: ObservableObject {
     }
 
     func openPermissionCenter() {
-        isPermissionCenterPresented = false
-        openSettings()
+        openMainWindow(section: .permissions)
         Task { @MainActor in
             await refreshPermissionCenter()
-            isPermissionCenterPresented = true
         }
     }
 
     func presentPermissionCenterForBlockedRecordingAttempt() {
-        statusMessage = "Complete permissions before recording."
         openPermissionCenter()
-    }
-
-    func closePermissionCenter() {
-        isPermissionCenterPresented = false
+        statusMessage = "Complete permissions before recording."
     }
 
     func refreshPermissionCenter() async {
         await refreshPermissions()
         if missingPermissionsForCurrentRecordingAttempt().isEmpty {
-            statusMessage = selectedTarget == nil ? "Select a display or window first." : "Ready"
+            statusMessage = selectedTarget == nil ? "Select a display or window first." : readyStatusMessage()
+        } else if permissionState.screenRecording == .restartRequired {
+            statusMessage = blockedCaptureSourceStatusMessage()
         }
     }
 
@@ -300,8 +397,26 @@ final class AppState: ObservableObject {
         case .notDetermined:
             await permissionManager.requestAccessIfPossible(for: kind)
             await refreshPermissionCenter()
-        case .authorized, .denied, .unknown:
+        case .restartRequired:
+            quitApplication()
+        case .authorized:
             permissionManager.openSystemSettings(for: kind)
+        case .denied, .unknown:
+            switch kind {
+            case .screenRecording, .accessibility:
+                await permissionManager.requestAccessIfPossible(for: kind)
+                await refreshPermissionCenter()
+
+                if kind == .screenRecording, permissionState.screenRecording != .authorized {
+                    isAwaitingScreenRecordingRelaunch = true
+                }
+
+                if permissionState.status(for: kind) != .authorized {
+                    permissionManager.openSystemSettings(for: kind)
+                }
+            case .camera, .microphone:
+                permissionManager.openSystemSettings(for: kind)
+            }
         }
     }
 
@@ -315,6 +430,25 @@ final class AppState: ObservableObject {
         microphoneEnabled.toggle()
         recordingEngine.setMicrophoneMuted(!microphoneEnabled)
         notePresenterInteraction()
+    }
+
+    func updateMicrophoneSelection(_ selection: MicrophoneSelection) {
+        let previousSelection = selectedMicrophoneSelection
+        selectedMicrophoneSelection = selection
+        persistMicrophoneSelection()
+        refreshMicrophones()
+
+        do {
+            try recordingEngine.updateMicrophoneSelection(selectedMicrophoneSelection)
+            if recordingState.isActivelyRecording {
+                statusMessage = "Recording microphone: \(selectedMicrophoneLabel)"
+            }
+        } catch {
+            selectedMicrophoneSelection = previousSelection
+            persistMicrophoneSelection()
+            refreshMicrophones()
+            statusMessage = "Unable to switch microphone. \(error.localizedDescription)"
+        }
     }
 
     func beginPresenterDrag(at mouseLocation: CGPoint = NSEvent.mouseLocation) {
@@ -476,7 +610,7 @@ final class AppState: ObservableObject {
         countdownTask?.cancel()
         countdownTask = nil
         recordingState = .idle
-        statusMessage = "Ready"
+        statusMessage = readyStatusMessage()
         presenterControlsVisibility = .visible
         hudController.hide()
     }
@@ -489,17 +623,7 @@ final class AppState: ObservableObject {
         }
 
         let destinationURL = makeNextRecordingURL()
-        let config = RecordingSessionConfig(
-            captureTarget: selectedTarget,
-            exportPreset: exportPreset,
-            destinationURL: destinationURL,
-            cameraEnabled: cameraEnabled,
-            microphoneEnabled: microphoneEnabled,
-            systemAudioEnabled: systemAudioEnabled,
-            clickHighlightEnabled: clickHighlightEnabled,
-            cameraLayout: cameraLayout,
-            initialZoomScale: zoomController.selectedScale
-        )
+        let config = makeRecordingSessionConfig(captureTarget: selectedTarget, destinationURL: destinationURL)
 
         do {
             try await recordingEngine.startRecording(config: config)
@@ -633,6 +757,21 @@ final class AppState: ObservableObject {
         return saveFolderURL.appending(path: fileName)
     }
 
+    func makeRecordingSessionConfig(captureTarget: CaptureTarget, destinationURL: URL) -> RecordingSessionConfig {
+        RecordingSessionConfig(
+            captureTarget: captureTarget,
+            exportPreset: exportPreset,
+            destinationURL: destinationURL,
+            cameraEnabled: cameraEnabled,
+            microphoneEnabled: microphoneEnabled,
+            microphoneSelection: selectedMicrophoneSelection,
+            systemAudioEnabled: systemAudioEnabled,
+            clickHighlightEnabled: clickHighlightEnabled,
+            cameraLayout: cameraLayout,
+            initialZoomScale: zoomController.selectedScale
+        )
+    }
+
     private func updateZoomStatusMessage(isActive: Bool) {
         let activeScale = max(overlayPreviewState.activeZoomScale, selectedZoomScale)
         let zoomShortcut = zoomShortcutDisplayCompact
@@ -654,8 +793,29 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func readyStatusMessage() -> String {
+        microphoneEnabled ? "Ready · Mic: \(selectedMicrophoneLabel)" : "Ready"
+    }
+
+    private func blockedCaptureSourceStatusMessage() -> String {
+        switch permissionState.screenRecording {
+        case .restartRequired:
+            return "Quit and reopen SuperScrec to finish enabling Screen Recording."
+        case .authorized:
+            return readyStatusMessage()
+        case .notDetermined:
+            return "Allow Screen Recording to load displays and windows."
+        case .denied, .unknown:
+            return "Enable Screen Recording in System Settings to load displays and windows."
+        }
+    }
+
     private func persistZoomHotkeyPreference() {
         ZoomHotkeyPreferenceStore.save(zoomHotkeyPreference)
+    }
+
+    private func persistMicrophoneSelection() {
+        MicrophoneSelectionStore.save(selectedMicrophoneSelection)
     }
 
     private func terminateApplication() {

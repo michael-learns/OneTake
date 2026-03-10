@@ -56,8 +56,8 @@ struct FloatingHUDView: View {
     private var bubbleBackground: some View {
         LinearGradient(
             colors: [
-                Color.black.opacity(0.14),
-                Color.black.opacity(0.04)
+                Color.appBackgroundTop.opacity(0.84),
+                Color.appBackgroundBottom.opacity(0.74)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -72,7 +72,7 @@ struct FloatingHUDView: View {
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                 Text(placeholderSubtitle)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(Color.appTextSecondary)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -87,7 +87,14 @@ struct FloatingHUDView: View {
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .background(
+                        .ultraThinMaterial,
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                    )
 
                 Spacer()
 
@@ -110,6 +117,10 @@ struct FloatingHUDView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
             }
 
             Spacer()
@@ -133,7 +144,11 @@ struct FloatingHUDView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color.accentColor.opacity(0.82), in: Capsule())
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                            )
                     }
                 }
 
@@ -175,8 +190,12 @@ struct FloatingHUDView: View {
             Image(systemName: systemName)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(tint)
-                .frame(width: 30, height: 30)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 34, height: 34)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
         }
         .buttonStyle(.plain)
     }
@@ -197,7 +216,11 @@ struct FloatingHUDView: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.black.opacity(0.56), in: Capsule())
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
     }
 
     private var controlsOpacity: Double {
@@ -271,7 +294,7 @@ struct FloatingHUDView: View {
 
     private var borderColor: Color {
         appState.isZoomHotkeyHeld
-            ? Color.accentColor.opacity(0.82)
+            ? Color.white.opacity(0.58)
             : Color.white.opacity(0.24)
     }
 

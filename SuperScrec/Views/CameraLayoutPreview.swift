@@ -15,8 +15,9 @@ struct CameraLayoutPreview: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color(red: 0.10, green: 0.12, blue: 0.16),
-                                Color(red: 0.22, green: 0.25, blue: 0.29)
+                                Color.appBackgroundTop.opacity(0.95),
+                                Color.appBackground.opacity(0.92),
+                                Color.appBackgroundBottom.opacity(0.98)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -24,7 +25,7 @@ struct CameraLayoutPreview: View {
                     )
 
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
                     .padding(18)
 
                 cardView(in: geometry.size)
@@ -32,7 +33,7 @@ struct CameraLayoutPreview: View {
             .overlay(alignment: .bottomLeading) {
                 Text("Drag the presenter bubble anywhere inside the frame.")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.appTextSecondary)
                     .padding(16)
             }
         }
@@ -44,18 +45,19 @@ struct CameraLayoutPreview: View {
         RoundedRectangle(cornerRadius: 18, style: .continuous)
             .fill(
                 LinearGradient(
-                    colors: [Color.white.opacity(0.75), Color.white.opacity(0.28)],
+                    colors: [Color.white.opacity(0.38), Color.white.opacity(0.14)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(Color.white.opacity(layout.showsBorder ? 0.9 : 0.25), lineWidth: layout.showsBorder ? 2 : 1)
             )
             .frame(width: frame.width, height: frame.height)
             .position(x: frame.midX, y: frame.midY)
-            .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+            .shadow(color: .black.opacity(0.20), radius: 16, y: 8)
             .gesture(
                 DragGesture()
                     .onChanged { value in

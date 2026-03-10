@@ -9,7 +9,7 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     GENERATE_INFOPLIST_FILE: YES
-    INFOPLIST_KEY_LSUIElement: YES
+    INFOPLIST_KEY_LSUIElement: NO
     INFOPLIST_KEY_NSCameraUsageDescription: SuperScrec uses the camera for the presenter overlay while recording.
     INFOPLIST_KEY_NSMicrophoneUsageDescription: SuperScrec uses the microphone to capture narration while recording.
     ENABLE_HARDENED_RUNTIME: NO

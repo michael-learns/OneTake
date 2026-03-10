@@ -6,6 +6,7 @@ struct RecordingSessionConfig {
     let destinationURL: URL
     let cameraEnabled: Bool
     let microphoneEnabled: Bool
+    let microphoneSelection: MicrophoneSelection
     let systemAudioEnabled: Bool
     let clickHighlightEnabled: Bool
     let cameraLayout: CameraLayoutState
