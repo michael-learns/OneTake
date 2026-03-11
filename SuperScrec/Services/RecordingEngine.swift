@@ -135,6 +135,7 @@ final class RecordingEngine: NSObject {
     private let compositor = Compositor()
     private let cameraCaptureService = CameraCaptureService()
     private let microphoneCaptureService = MicrophoneCaptureService()
+    private let wholeMacAudioCaptureService = WholeMacAudioCaptureService()
     private let screenQueue = DispatchQueue(label: "SuperScrec.screen-stream")
     private let audioQueue = DispatchQueue(label: "SuperScrec.system-audio-stream")
     private let stateLock = NSLock()
@@ -151,6 +152,7 @@ final class RecordingEngine: NSObject {
     private var microphoneMuted = false
     private var microphoneSelection: MicrophoneSelection = .systemDefault
     private var systemAudioEnabled = false
+    private var systemAudioCaptureMode: SystemAudioCaptureMode = .selectedSource
     private var cameraLayout = CameraLayoutState.default
     private var clickHighlightEnabled = false
     private var isRecording = false
@@ -171,6 +173,7 @@ final class RecordingEngine: NSObject {
         super.init()
         cameraCaptureService.delegate = self
         microphoneCaptureService.delegate = self
+        wholeMacAudioCaptureService.delegate = self
     }
 
     @MainActor
@@ -183,6 +186,7 @@ final class RecordingEngine: NSObject {
         microphoneMuted = !config.microphoneEnabled
         microphoneSelection = config.microphoneSelection
         systemAudioEnabled = config.systemAudioEnabled
+        systemAudioCaptureMode = config.systemAudioCaptureMode
         cameraLayout = config.cameraLayout
         clickHighlightEnabled = config.clickHighlightEnabled
         cameraPreviewLimiter.reset()
@@ -215,22 +219,16 @@ final class RecordingEngine: NSObject {
             audioMixer = nil
         }
 
-        let streamConfiguration = SCStreamConfiguration()
-        streamConfiguration.width = Int(resolved.target.pixelSize.width)
-        streamConfiguration.height = Int(resolved.target.pixelSize.height)
-        streamConfiguration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(config.exportPreset.effectiveFPS()))
-        streamConfiguration.pixelFormat = kCVPixelFormatType_32BGRA
-        streamConfiguration.queueDepth = 6
-        streamConfiguration.showsCursor = true
-        streamConfiguration.capturesAudio = config.systemAudioEnabled
-        streamConfiguration.sampleRate = 48_000
-        streamConfiguration.channelCount = 2
-        streamConfiguration.excludesCurrentProcessAudio = true
+        let streamConfiguration = makeVideoStreamConfiguration(
+            sourceSize: resolved.target.pixelSize,
+            preset: config.exportPreset,
+            capturesAudio: usesScreenCaptureKitSystemAudio(for: config)
+        )
 
         let stream = SCStream(filter: resolved.filter, configuration: streamConfiguration, delegate: self)
         self.stream = stream
         try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: screenQueue)
-        if config.systemAudioEnabled {
+        if usesScreenCaptureKitSystemAudio(for: config) {
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
         }
 
@@ -249,6 +247,14 @@ final class RecordingEngine: NSObject {
                 }
             }
 
+            if usesWholeMacSystemAudio(for: config) {
+                do {
+                    try wholeMacAudioCaptureService.start()
+                } catch {
+                    throw RecordingEngineError.systemAudioUnavailable(error.localizedDescription)
+                }
+            }
+
             stateLock.withLock {
                 isRecording = true
             }
@@ -256,6 +262,7 @@ final class RecordingEngine: NSObject {
             try? await stream.stopCapture()
             cameraCaptureService.stop()
             microphoneCaptureService.stop()
+            wholeMacAudioCaptureService.stop()
             systemAudioReadinessWorkItem?.cancel()
             self.stream = nil
             self.assetWriter = nil
@@ -281,6 +288,7 @@ final class RecordingEngine: NSObject {
         }
         cameraCaptureService.stop()
         microphoneCaptureService.stop()
+        wholeMacAudioCaptureService.stop()
         systemAudioReadinessWorkItem?.cancel()
         audioMixer?.finish()
         let missingSystemAudioTargetKind = stateLock.withLock { () -> CaptureTarget.Kind? in
@@ -368,6 +376,7 @@ final class RecordingEngine: NSObject {
         screenPreviewLimiter.reset()
         cameraCaptureService.stop()
         microphoneCaptureService.stop()
+        wholeMacAudioCaptureService.stop()
         onPreviewChanged?(.empty)
 
         let notifyFailure = { [weak self] in
@@ -423,12 +432,44 @@ final class RecordingEngine: NSObject {
     }
 
     private func systemAudioUnavailableMessage(for targetKind: CaptureTarget.Kind) -> String {
+        if systemAudioCaptureMode == .wholeMac {
+            return "No whole-Mac audio was detected. Start playback on your Mac and make sure Privacy & Security allows Screen & System Audio Recording."
+        }
+
         switch targetKind {
         case .window:
             return "No app audio was detected for the selected window. Start playback in the captured app and make sure Privacy & Security allows Screen & System Audio Recording. macOS captures window audio at the app level."
         case .display:
             return "No system audio was detected for the selected display. Start playback on that display and make sure Privacy & Security allows Screen & System Audio Recording."
         }
+    }
+
+    private func usesScreenCaptureKitSystemAudio(for config: RecordingSessionConfig) -> Bool {
+        config.systemAudioEnabled
+            && config.systemAudioCaptureMode == .selectedSource
+    }
+
+    private func usesWholeMacSystemAudio(for config: RecordingSessionConfig) -> Bool {
+        config.systemAudioEnabled && config.systemAudioCaptureMode == .wholeMac
+    }
+
+    private func makeVideoStreamConfiguration(
+        sourceSize: CGSize,
+        preset: ExportPreset,
+        capturesAudio: Bool
+    ) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.width = max(Int(sourceSize.width), 2)
+        configuration.height = max(Int(sourceSize.height), 2)
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(preset.effectiveFPS()))
+        configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        configuration.queueDepth = 6
+        configuration.showsCursor = true
+        configuration.capturesAudio = capturesAudio
+        configuration.sampleRate = 48_000
+        configuration.channelCount = 2
+        configuration.excludesCurrentProcessAudio = true
+        return configuration
     }
 
     private static func cancelRecordingOutput(_ assetWriter: AssetWriterCoordinator) async {
@@ -466,6 +507,20 @@ extension RecordingEngine: MicrophoneCaptureServiceDelegate {
 
     func microphoneCaptureService(_ service: MicrophoneCaptureService, didFailWithError error: Error) {
         handle(error: RecordingEngineError.microphoneCaptureUnavailable(error.localizedDescription))
+    }
+}
+
+extension RecordingEngine: WholeMacAudioCaptureServiceDelegate {
+    func wholeMacAudioCaptureService(_ service: WholeMacAudioCaptureService, didOutputAudio sampleBuffer: CMSampleBuffer) {
+#if DEBUG
+        debugLogStreamAudioSampleBuffer(sampleBuffer, label: "whole-mac-audio")
+#endif
+        noteSystemAudioSampleReceived(sampleBuffer)
+        audioMixer?.append(sampleBuffer: sampleBuffer, source: .system)
+    }
+
+    func wholeMacAudioCaptureService(_ service: WholeMacAudioCaptureService, didFailWithError error: Error) {
+        handle(error: RecordingEngineError.systemAudioUnavailable(error.localizedDescription))
     }
 }
 

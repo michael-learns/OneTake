@@ -193,6 +193,7 @@ final class AssetWriterCoordinatorTests: XCTestCase {
             microphoneEnabled: microphoneEnabled,
             microphoneSelection: .systemDefault,
             systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: .selectedSource,
             clickHighlightEnabled: false,
             cameraLayout: .default,
             initialZoomScale: 1

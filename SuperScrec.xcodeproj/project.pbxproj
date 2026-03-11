@@ -45,8 +45,10 @@
 		C76D52D9511DC204D73099A2 /* MicrophoneCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E74E976008574B5168BC009 /* MicrophoneCaptureService.swift */; };
 		D18379CFDDD4CDA05761EFC5 /* ScreenCaptureSourceProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9097E9F71AEC045A8F50179 /* ScreenCaptureSourceProvider.swift */; };
 		D28811E65956B2DFC8124425 /* AudioMixerCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B635E8A52286C96C1D2EB6B6 /* AudioMixerCoordinatorTests.swift */; };
+		DB7352D52667E954935F7708 /* WholeMacAudioCaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3B58BF56B09F1ECF8A426D2 /* WholeMacAudioCaptureService.swift */; };
 		E88F03A685F11EAC6B292019 /* AssetWriterCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B39C996225F942B73E8E053F /* AssetWriterCoordinatorTests.swift */; };
 		E963FB10BDBE24F46B739E9B /* ViewStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65AB03C6E3E57E2C1FF51B7E /* ViewStyles.swift */; };
+		E9FE8FE95D4074E0DAFC7F05 /* SystemAudioCaptureMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD67D1063F1D9B17B617F61F /* SystemAudioCaptureMode.swift */; };
 		F865475C7C605035D2B6FED3 /* AssetWriterCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0784BD2AA654C96AFB8EB84E /* AssetWriterCoordinator.swift */; };
 		FB8D7CBBACE0678226199131 /* OverlayPreviewState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02A7EBE57BAC9430143FD7A /* OverlayPreviewState.swift */; };
 /* End PBXBuildFile section */
@@ -101,11 +103,13 @@
 		B02A7EBE57BAC9430143FD7A /* OverlayPreviewState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayPreviewState.swift; sourceTree = "<group>"; };
 		B39C996225F942B73E8E053F /* AssetWriterCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetWriterCoordinatorTests.swift; sourceTree = "<group>"; };
 		B635E8A52286C96C1D2EB6B6 /* AudioMixerCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMixerCoordinatorTests.swift; sourceTree = "<group>"; };
+		C3B58BF56B09F1ECF8A426D2 /* WholeMacAudioCaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WholeMacAudioCaptureService.swift; sourceTree = "<group>"; };
 		DA85A613D5D9B8CC2802A92C /* ZoomHotkeyRecorderField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomHotkeyRecorderField.swift; sourceTree = "<group>"; };
 		E024096F22C7A010534121AD /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		E9097E9F71AEC045A8F50179 /* ScreenCaptureSourceProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCaptureSourceProvider.swift; sourceTree = "<group>"; };
 		ED2A832FFCFB3AA13AC4A401 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		FD478E1483BAE066BA20A833 /* CameraLayoutPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraLayoutPreview.swift; sourceTree = "<group>"; };
+		FD67D1063F1D9B17B617F61F /* SystemAudioCaptureMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAudioCaptureMode.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -122,6 +126,7 @@
 				86AA20FE3E946111174B23CE /* PresenterBubbleState.swift */,
 				34FD1479834402B2489E2C38 /* RecordingSessionConfig.swift */,
 				394672356E663829DCD232C0 /* RecordingState.swift */,
+				FD67D1063F1D9B17B617F61F /* SystemAudioCaptureMode.swift */,
 				529A95DEDF0F1D6DD464CBEB /* ZoomHotkeyPreference.swift */,
 			);
 			path = Models;
@@ -172,6 +177,7 @@
 				3C126338FDC8258BDB976E97 /* RecordingEngine.swift */,
 				E9097E9F71AEC045A8F50179 /* ScreenCaptureSourceProvider.swift */,
 				09C9114F6D2F00142014EF78 /* ShortcutManager.swift */,
+				C3B58BF56B09F1ECF8A426D2 /* WholeMacAudioCaptureService.swift */,
 				50E8B55860C5FA00E3FD45FF /* ZoomController.swift */,
 			);
 			path = Services;
@@ -348,7 +354,9 @@
 				4F105E8F8863FAC3B911BF3D /* SettingsView.swift in Sources */,
 				5DA488848FCA8223ACA4EF5F /* ShortcutManager.swift in Sources */,
 				33BB01A2D928725716493B1A /* SuperScrecApp.swift in Sources */,
+				E9FE8FE95D4074E0DAFC7F05 /* SystemAudioCaptureMode.swift in Sources */,
 				E963FB10BDBE24F46B739E9B /* ViewStyles.swift in Sources */,
+				DB7352D52667E954935F7708 /* WholeMacAudioCaptureService.swift in Sources */,
 				AFED25CEA4B92ABD4F8D09E9 /* ZoomController.swift in Sources */,
 				45A7F7BC864CD7FBACC6B407 /* ZoomHotkeyPreference.swift in Sources */,
 				52C150A8682ED3094C03FAD2 /* ZoomHotkeyRecorderField.swift in Sources */,

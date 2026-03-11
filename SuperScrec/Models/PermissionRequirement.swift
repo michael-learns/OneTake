@@ -74,7 +74,8 @@ enum PermissionRequirementBuilder {
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
             zoomHotkeyMode: zoomHotkeyMode,
-            systemAudioEnabled: false
+            systemAudioEnabled: false,
+            systemAudioCaptureMode: .selectedSource
         )
     }
 
@@ -83,21 +84,31 @@ enum PermissionRequirementBuilder {
         cameraEnabled: Bool,
         microphoneEnabled: Bool,
         zoomHotkeyMode: ZoomHotkeyMode,
-        systemAudioEnabled: Bool = false
+        systemAudioEnabled: Bool = false,
+        systemAudioCaptureMode: SystemAudioCaptureMode = .selectedSource
     ) -> [PermissionRequirement] {
-        [
+        let screenRecordingDescription: String
+        if permissionState.screenRecording == .restartRequired {
+            screenRecordingDescription = systemAudioEnabled
+                ? (systemAudioCaptureMode == .wholeMac
+                    ? "macOS needs SuperScrec to quit and reopen before display and whole-Mac audio capture become available."
+                    : "macOS needs SuperScrec to quit and reopen before display and source-scoped system audio capture become available.")
+                : "macOS needs SuperScrec to quit and reopen before screen capture becomes available."
+        } else {
+            screenRecordingDescription = systemAudioEnabled
+                ? (systemAudioCaptureMode == .wholeMac
+                    ? "Required to capture your display or selected window and whole-Mac system audio."
+                    : "Required to capture your display or selected window and its source-scoped system audio. For window capture, macOS records audio from the window app.")
+                : "Required to capture your display or selected window."
+        }
+
+        return [
             PermissionRequirement(
                 kind: .screenRecording,
                 status: permissionState.screenRecording,
                 isRequiredForCurrentTask: true,
                 blocksRecording: permissionState.screenRecording != .authorized,
-                description: permissionState.screenRecording == .restartRequired
-                    ? (systemAudioEnabled
-                        ? "macOS needs SuperScrec to quit and reopen before display and source-scoped system audio capture become available."
-                        : "macOS needs SuperScrec to quit and reopen before screen capture becomes available.")
-                    : (systemAudioEnabled
-                        ? "Required to capture your display or selected window and its source-scoped system audio. For window capture, macOS records audio from the window app."
-                        : "Required to capture your display or selected window.")
+                description: screenRecordingDescription
             ),
             PermissionRequirement(
                 kind: .camera,
@@ -140,7 +151,8 @@ enum PermissionRequirementBuilder {
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
             zoomHotkeyMode: zoomHotkeyMode,
-            systemAudioEnabled: false
+            systemAudioEnabled: false,
+            systemAudioCaptureMode: .selectedSource
         )
     }
 
@@ -149,14 +161,16 @@ enum PermissionRequirementBuilder {
         cameraEnabled: Bool,
         microphoneEnabled: Bool,
         zoomHotkeyMode: ZoomHotkeyMode,
-        systemAudioEnabled: Bool = false
+        systemAudioEnabled: Bool = false,
+        systemAudioCaptureMode: SystemAudioCaptureMode = .selectedSource
     ) -> [CapturePermissionKind] {
         rows(
             permissionState: permissionState,
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
             zoomHotkeyMode: zoomHotkeyMode,
-            systemAudioEnabled: systemAudioEnabled
+            systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: systemAudioCaptureMode
         )
         .filter(\.blocksRecording)
         .map(\.kind)

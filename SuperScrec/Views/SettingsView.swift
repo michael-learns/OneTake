@@ -309,6 +309,25 @@ private struct GeneralManagementView: View {
 
                     Toggle("System audio", isOn: $appState.systemAudioEnabled)
                         .disabled(appState.recordingState.isActivelyRecording)
+                    Picker("System Audio Scope", selection: Binding(
+                        get: { appState.systemAudioCaptureMode },
+                        set: { appState.updateSystemAudioCaptureMode($0) }
+                    )) {
+                        ForEach(SystemAudioCaptureMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(
+                        !appState.systemAudioEnabled
+                            || appState.recordingState.isActivelyRecording
+                            || !appState.wholeMacSystemAudioSupported
+                    )
+                    Text(appState.wholeMacSystemAudioSupported
+                        ? appState.systemAudioCaptureMode.summary + " Applies next recording."
+                        : "Whole Mac audio requires macOS 14.2 or later.")
+                        .font(.appFont(11))
+                        .foregroundStyle(.secondary)
                     Toggle("Click highlight", isOn: $appState.clickHighlightEnabled)
                     Toggle("Camera overlay enabled by default", isOn: Binding(
                         get: { appState.cameraEnabled },

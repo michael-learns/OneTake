@@ -64,7 +64,9 @@ struct PermissionCenterView: View {
         }
         let titles = blockers.map(\.title).joined(separator: ", ")
         if appState.systemAudioEnabled {
-            return "Recording is blocked by: \(titles). Enable Screen Recording so SuperScrec can capture video and source-scoped system audio, then refresh status here."
+            return appState.systemAudioCaptureMode == .wholeMac
+                ? "Recording is blocked by: \(titles). Enable Screen Recording so SuperScrec can capture video and whole-Mac audio, then refresh status here."
+                : "Recording is blocked by: \(titles). Enable Screen Recording so SuperScrec can capture video and source-scoped system audio, then refresh status here."
         }
         return "Recording is blocked by: \(titles). Enable them in System Settings, then refresh status here."
     }

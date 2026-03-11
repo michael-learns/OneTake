@@ -121,6 +121,30 @@ struct MenuBarView: View {
 
             Toggle("System audio", isOn: $appState.systemAudioEnabled)
                 .disabled(appState.recordingState.isActivelyRecording)
+            LabeledContent("Audio scope") {
+                Picker("Audio scope", selection: Binding(
+                    get: { appState.systemAudioCaptureMode },
+                    set: { appState.updateSystemAudioCaptureMode($0) }
+                )) {
+                    ForEach(SystemAudioCaptureMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 170)
+                .disabled(
+                    !appState.systemAudioEnabled
+                        || appState.recordingState.isActivelyRecording
+                        || !appState.wholeMacSystemAudioSupported
+                )
+            }
+            if appState.systemAudioEnabled {
+                Text(appState.wholeMacSystemAudioSupported
+                    ? "Audio scope applies next recording."
+                    : "Whole Mac audio requires macOS 14.2 or later.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             Toggle("Click highlight", isOn: $appState.clickHighlightEnabled)
         }
     }

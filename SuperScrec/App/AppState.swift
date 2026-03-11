@@ -58,6 +58,7 @@ final class AppState: ObservableObject {
     @Published var microphoneEnabled = true
     @Published var selectedMicrophoneSelection = MicrophoneSelectionStore.load()
     @Published var systemAudioEnabled = false
+    @Published var systemAudioCaptureMode = SystemAudioCaptureModeStore.load()
     @Published var clickHighlightEnabled = false
     @Published var cameraLayout = CameraLayoutState.default
     @Published var zoomLevelIndex = 1
@@ -102,7 +103,8 @@ final class AppState: ObservableObject {
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
             zoomHotkeyMode: zoomHotkeyPreference.mode,
-            systemAudioEnabled: systemAudioEnabled
+            systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: systemAudioCaptureMode
         )
     }
 
@@ -155,6 +157,14 @@ final class AppState: ObservableObject {
         }
 
         return "\(zoomHotkeyPreference.modifier.title) zoom needs Accessibility access to work globally while recording."
+    }
+
+    var wholeMacSystemAudioSupported: Bool {
+        if #available(macOS 14.2, *) {
+            return true
+        }
+
+        return false
     }
 
     var presenterIsDragging: Bool {
@@ -452,6 +462,13 @@ final class AppState: ObservableObject {
         }
     }
 
+    func updateSystemAudioCaptureMode(_ mode: SystemAudioCaptureMode) {
+        guard systemAudioCaptureMode != mode else { return }
+        systemAudioCaptureMode = mode
+        SystemAudioCaptureModeStore.save(mode)
+        notePresenterInteraction()
+    }
+
     func beginPresenterDrag(at mouseLocation: CGPoint = NSEvent.mouseLocation) {
         presenterDragOrigin = cameraLayout.origin
         presenterDragStartMouseLocation = mouseLocation
@@ -719,7 +736,8 @@ final class AppState: ObservableObject {
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
             zoomHotkeyMode: zoomHotkeyPreference.mode,
-            systemAudioEnabled: systemAudioEnabled
+            systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: systemAudioCaptureMode
         )
     }
 
@@ -768,6 +786,7 @@ final class AppState: ObservableObject {
             microphoneEnabled: microphoneEnabled,
             microphoneSelection: selectedMicrophoneSelection,
             systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: systemAudioCaptureMode,
             clickHighlightEnabled: clickHighlightEnabled,
             cameraLayout: cameraLayout,
             initialZoomScale: zoomController.selectedScale
@@ -800,6 +819,7 @@ final class AppState: ObservableObject {
             microphoneEnabled: microphoneEnabled,
             microphoneLabel: selectedMicrophoneLabel,
             systemAudioEnabled: systemAudioEnabled,
+            systemAudioCaptureMode: systemAudioCaptureMode,
             captureTargetKind: selectedTarget?.kind
         )
     }
@@ -814,11 +834,15 @@ final class AppState: ObservableObject {
             return readyStatusMessage()
         case .notDetermined:
             return systemAudioEnabled
-                ? "Allow Screen & System Audio Recording to load displays and capture source audio."
+                ? (systemAudioCaptureMode == .wholeMac
+                    ? "Allow Screen & System Audio Recording to capture whole-Mac audio."
+                    : "Allow Screen & System Audio Recording to load displays and capture source audio.")
                 : "Allow Screen Recording to load displays and windows."
         case .denied, .unknown:
             return systemAudioEnabled
-                ? "Enable Screen & System Audio Recording in System Settings to capture source audio."
+                ? (systemAudioCaptureMode == .wholeMac
+                    ? "Enable Screen & System Audio Recording in System Settings to capture whole-Mac audio."
+                    : "Enable Screen & System Audio Recording in System Settings to capture source audio.")
                 : "Enable Screen Recording in System Settings to load displays and windows."
         }
     }
@@ -901,6 +925,7 @@ enum RecordingStatusMessageBuilder {
         microphoneEnabled: Bool,
         microphoneLabel: String,
         systemAudioEnabled: Bool,
+        systemAudioCaptureMode: SystemAudioCaptureMode,
         captureTargetKind: CaptureTarget.Kind?
     ) -> String {
         var segments = ["Ready"]
@@ -910,11 +935,16 @@ enum RecordingStatusMessageBuilder {
         }
 
         if systemAudioEnabled {
-            switch captureTargetKind {
-            case .window:
-                segments.append("App audio on")
-            case .display, .none:
-                segments.append("System audio on")
+            switch systemAudioCaptureMode {
+            case .selectedSource:
+                switch captureTargetKind {
+                case .window:
+                    segments.append("App audio on")
+                case .display, .none:
+                    segments.append("System audio on")
+                }
+            case .wholeMac:
+                segments.append("Mac audio on")
             }
         }
 

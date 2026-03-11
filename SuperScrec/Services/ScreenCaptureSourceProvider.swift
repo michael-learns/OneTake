@@ -80,7 +80,10 @@ final class ScreenCaptureSourceProvider {
                 frame: display.frame,
                 pixelSize: CGSize(width: display.width, height: display.height)
             )
-            return ResolvedCaptureTarget(target: target, filter: filter)
+            return ResolvedCaptureTarget(
+                target: target,
+                filter: filter
+            )
         case .window(let window):
             let filter = SCContentFilter(desktopIndependentWindow: window)
             let title = window.title ?? window.owningApplication?.applicationName ?? "Window"
@@ -92,7 +95,10 @@ final class ScreenCaptureSourceProvider {
                 frame: window.frame,
                 pixelSize: window.frame.size
             )
-            return ResolvedCaptureTarget(target: target, filter: filter)
+            return ResolvedCaptureTarget(
+                target: target,
+                filter: filter
+            )
         }
     }
 

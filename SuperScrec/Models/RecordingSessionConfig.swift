@@ -8,6 +8,7 @@ struct RecordingSessionConfig {
     let microphoneEnabled: Bool
     let microphoneSelection: MicrophoneSelection
     let systemAudioEnabled: Bool
+    let systemAudioCaptureMode: SystemAudioCaptureMode
     let clickHighlightEnabled: Bool
     let cameraLayout: CameraLayoutState
     let initialZoomScale: CGFloat

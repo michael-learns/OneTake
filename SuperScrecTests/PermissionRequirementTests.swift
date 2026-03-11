@@ -200,7 +200,8 @@ final class PermissionRequirementTests: XCTestCase {
             cameraEnabled: false,
             microphoneEnabled: false,
             zoomHotkeyMode: .combo,
-            systemAudioEnabled: true
+            systemAudioEnabled: true,
+            systemAudioCaptureMode: .selectedSource
         )
 
         let screenRecordingRow = try XCTUnwrap(rows.first(where: { $0.kind == .screenRecording }))
@@ -213,10 +214,44 @@ final class PermissionRequirementTests: XCTestCase {
             microphoneEnabled: false,
             microphoneLabel: "System Default",
             systemAudioEnabled: true,
+            systemAudioCaptureMode: .selectedSource,
             captureTargetKind: .window
         )
 
         XCTAssertEqual(statusMessage, "Ready · App audio on")
+    }
+
+    func testScreenRecordingRowMentionsWholeMacAudioWhenEnabled() throws {
+        let state = CapturePermissionState(
+            screenRecording: .authorized,
+            camera: .authorized,
+            microphone: .authorized,
+            accessibility: .authorized
+        )
+
+        let rows = PermissionRequirementBuilder.rows(
+            permissionState: state,
+            cameraEnabled: false,
+            microphoneEnabled: false,
+            zoomHotkeyMode: .combo,
+            systemAudioEnabled: true,
+            systemAudioCaptureMode: .wholeMac
+        )
+
+        let screenRecordingRow = try XCTUnwrap(rows.first(where: { $0.kind == .screenRecording }))
+        XCTAssertTrue(screenRecordingRow.description.contains("whole-Mac system audio"))
+    }
+
+    func testReadyStatusMessageIncludesWholeMacAudioMode() {
+        let statusMessage = RecordingStatusMessageBuilder.readyStatusMessage(
+            microphoneEnabled: false,
+            microphoneLabel: "System Default",
+            systemAudioEnabled: true,
+            systemAudioCaptureMode: .wholeMac,
+            captureTargetKind: .window
+        )
+
+        XCTAssertEqual(statusMessage, "Ready · Mac audio on")
     }
 
     func testSystemAudioReadinessStartsAfterScreenFrame() {

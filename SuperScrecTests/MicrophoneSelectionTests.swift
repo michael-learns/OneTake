@@ -6,6 +6,7 @@ final class MicrophoneSelectionTests: XCTestCase {
     override func tearDown() {
         super.tearDown()
         UserDefaults.standard.removeObject(forKey: "SuperScrec.microphoneSelection")
+        UserDefaults.standard.removeObject(forKey: "SuperScrec.systemAudioCaptureMode")
     }
 
     func testMicrophoneSelectionStoreDefaultsToSystemDefault() {
@@ -85,5 +86,24 @@ final class MicrophoneSelectionTests: XCTestCase {
 
     func testResolveMicrophoneReturnsNilForMissingConcreteDevice() {
         XCTAssertNil(MicrophoneCaptureService.resolveMicrophone(for: .device(id: "missing-mic")))
+    }
+
+    @MainActor
+    func testRecordingSessionConfigIncludesSystemAudioCaptureMode() {
+        let appState = AppState()
+        let target = CaptureTarget(
+            id: "window-1",
+            kind: .window,
+            name: "Window",
+            detail: "Preview",
+            frame: CGRect(x: 0, y: 0, width: 800, height: 600),
+            pixelSize: CGSize(width: 800, height: 600)
+        )
+        let destinationURL = URL(fileURLWithPath: "/tmp/test-mode.mp4")
+        appState.systemAudioCaptureMode = .wholeMac
+
+        let config = appState.makeRecordingSessionConfig(captureTarget: target, destinationURL: destinationURL)
+
+        XCTAssertEqual(config.systemAudioCaptureMode, .wholeMac)
     }
 }
