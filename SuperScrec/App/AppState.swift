@@ -101,7 +101,8 @@ final class AppState: ObservableObject {
             permissionState: permissionState,
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
-            zoomHotkeyMode: zoomHotkeyPreference.mode
+            zoomHotkeyMode: zoomHotkeyPreference.mode,
+            systemAudioEnabled: systemAudioEnabled
         )
     }
 
@@ -717,7 +718,8 @@ final class AppState: ObservableObject {
             permissionState: permissionState,
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
-            zoomHotkeyMode: zoomHotkeyPreference.mode
+            zoomHotkeyMode: zoomHotkeyPreference.mode,
+            systemAudioEnabled: systemAudioEnabled
         )
     }
 
@@ -794,19 +796,30 @@ final class AppState: ObservableObject {
     }
 
     private func readyStatusMessage() -> String {
-        microphoneEnabled ? "Ready · Mic: \(selectedMicrophoneLabel)" : "Ready"
+        RecordingStatusMessageBuilder.readyStatusMessage(
+            microphoneEnabled: microphoneEnabled,
+            microphoneLabel: selectedMicrophoneLabel,
+            systemAudioEnabled: systemAudioEnabled,
+            captureTargetKind: selectedTarget?.kind
+        )
     }
 
     private func blockedCaptureSourceStatusMessage() -> String {
         switch permissionState.screenRecording {
         case .restartRequired:
-            return "Quit and reopen SuperScrec to finish enabling Screen Recording."
+            return systemAudioEnabled
+                ? "Quit and reopen SuperScrec to finish enabling Screen & System Audio Recording."
+                : "Quit and reopen SuperScrec to finish enabling Screen Recording."
         case .authorized:
             return readyStatusMessage()
         case .notDetermined:
-            return "Allow Screen Recording to load displays and windows."
+            return systemAudioEnabled
+                ? "Allow Screen & System Audio Recording to load displays and capture source audio."
+                : "Allow Screen Recording to load displays and windows."
         case .denied, .unknown:
-            return "Enable Screen Recording in System Settings to load displays and windows."
+            return systemAudioEnabled
+                ? "Enable Screen & System Audio Recording in System Settings to capture source audio."
+                : "Enable Screen Recording in System Settings to load displays and windows."
         }
     }
 
@@ -880,5 +893,31 @@ final class AppState: ObservableObject {
 
             self.presenterControlsVisibility = .hidden
         }
+    }
+}
+
+enum RecordingStatusMessageBuilder {
+    static func readyStatusMessage(
+        microphoneEnabled: Bool,
+        microphoneLabel: String,
+        systemAudioEnabled: Bool,
+        captureTargetKind: CaptureTarget.Kind?
+    ) -> String {
+        var segments = ["Ready"]
+
+        if microphoneEnabled {
+            segments.append("Mic: \(microphoneLabel)")
+        }
+
+        if systemAudioEnabled {
+            switch captureTargetKind {
+            case .window:
+                segments.append("App audio on")
+            case .display, .none:
+                segments.append("System audio on")
+            }
+        }
+
+        return segments.joined(separator: " · ")
     }
 }

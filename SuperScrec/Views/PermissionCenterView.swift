@@ -55,19 +55,26 @@ struct PermissionCenterView: View {
     private var headerText: String {
         let blockers = appState.blockingPermissionsForCurrentRecordingAttempt
         if appState.permissionState.screenRecording == .restartRequired {
-            return "Screen Recording was enabled, but macOS will not apply it to the current app session. Quit and reopen SuperScrec, then refresh if needed."
+            return appState.systemAudioEnabled
+                ? "Screen & System Audio Recording was enabled, but macOS will not apply it to the current app session. Quit and reopen SuperScrec, then refresh if needed."
+                : "Screen Recording was enabled, but macOS will not apply it to the current app session. Quit and reopen SuperScrec, then refresh if needed."
         }
         if blockers.isEmpty {
             return "SuperScrec can't change macOS permissions for you, but it can guide you to the exact System Settings screen and refresh status after you return."
         }
         let titles = blockers.map(\.title).joined(separator: ", ")
+        if appState.systemAudioEnabled {
+            return "Recording is blocked by: \(titles). Enable Screen Recording so SuperScrec can capture video and source-scoped system audio, then refresh status here."
+        }
         return "Recording is blocked by: \(titles). Enable them in System Settings, then refresh status here."
     }
 
     private var footerText: String {
         appState.permissionState.screenRecording == .restartRequired
             ? "Recording is blocked until SuperScrec is reopened."
-            : "Recording blocked until required permissions are authorized."
+            : (appState.systemAudioEnabled
+                ? "Recording blocked until screen/system-audio access is authorized."
+                : "Recording blocked until required permissions are authorized.")
     }
 }
 

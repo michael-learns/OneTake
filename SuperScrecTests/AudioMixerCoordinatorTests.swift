@@ -78,6 +78,44 @@ final class AudioMixerCoordinatorTests: XCTestCase {
         XCTAssertEqual(channelCount(in: emitted[0]), 2)
     }
 
+    func testSystemOnlyInputRendersWhenMicrophoneStartsMuted() throws {
+        let expectation = expectation(description: "Emits system chunks while microphone is muted")
+        expectation.expectedFulfillmentCount = 2
+        var emitted: [CMSampleBuffer] = []
+        let mixer = AudioMixerCoordinator(
+            microphoneEnabled: true,
+            systemAudioEnabled: true
+        ) { sampleBuffer in
+            emitted.append(sampleBuffer)
+            expectation.fulfill()
+        }
+
+        mixer.setMicrophoneMuted(true)
+        mixer.append(
+            sampleBuffer: try makeAudioSampleBuffer(
+                channels: 2,
+                interleaved: false,
+                presentationTimeStamp: .zero
+            ),
+            source: .system
+        )
+        mixer.append(
+            sampleBuffer: try makeAudioSampleBuffer(
+                channels: 2,
+                interleaved: false,
+                presentationTimeStamp: CMTime(value: 480, timescale: 48_000)
+            ),
+            source: .system
+        )
+
+        wait(for: [expectation], timeout: 1)
+
+        XCTAssertEqual(emitted.count, 2)
+        XCTAssertEqual(samplePositions(in: emitted), [0, 480])
+        XCTAssertEqual(emitted.map(CMSampleBufferGetNumSamples), [480, 480])
+        XCTAssertEqual(channelCount(in: emitted[0]), 2)
+    }
+
     func testSkewedMicrophoneAndSystemInputRendersContiguousOutput() throws {
         let expectation = expectation(description: "Emits contiguous mixed chunks")
         expectation.expectedFulfillmentCount = 2

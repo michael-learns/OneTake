@@ -69,6 +69,22 @@ enum PermissionRequirementBuilder {
         microphoneEnabled: Bool,
         zoomHotkeyMode: ZoomHotkeyMode
     ) -> [PermissionRequirement] {
+        rows(
+            permissionState: permissionState,
+            cameraEnabled: cameraEnabled,
+            microphoneEnabled: microphoneEnabled,
+            zoomHotkeyMode: zoomHotkeyMode,
+            systemAudioEnabled: false
+        )
+    }
+
+    static func rows(
+        permissionState: CapturePermissionState,
+        cameraEnabled: Bool,
+        microphoneEnabled: Bool,
+        zoomHotkeyMode: ZoomHotkeyMode,
+        systemAudioEnabled: Bool = false
+    ) -> [PermissionRequirement] {
         [
             PermissionRequirement(
                 kind: .screenRecording,
@@ -76,8 +92,12 @@ enum PermissionRequirementBuilder {
                 isRequiredForCurrentTask: true,
                 blocksRecording: permissionState.screenRecording != .authorized,
                 description: permissionState.screenRecording == .restartRequired
-                    ? "macOS needs SuperScrec to quit and reopen before screen capture becomes available."
-                    : "Required to capture your display or selected window."
+                    ? (systemAudioEnabled
+                        ? "macOS needs SuperScrec to quit and reopen before display and source-scoped system audio capture become available."
+                        : "macOS needs SuperScrec to quit and reopen before screen capture becomes available.")
+                    : (systemAudioEnabled
+                        ? "Required to capture your display or selected window and its source-scoped system audio. For window capture, macOS records audio from the window app."
+                        : "Required to capture your display or selected window.")
             ),
             PermissionRequirement(
                 kind: .camera,
@@ -115,11 +135,28 @@ enum PermissionRequirementBuilder {
         microphoneEnabled: Bool,
         zoomHotkeyMode: ZoomHotkeyMode
     ) -> [CapturePermissionKind] {
+        blockingKinds(
+            permissionState: permissionState,
+            cameraEnabled: cameraEnabled,
+            microphoneEnabled: microphoneEnabled,
+            zoomHotkeyMode: zoomHotkeyMode,
+            systemAudioEnabled: false
+        )
+    }
+
+    static func blockingKinds(
+        permissionState: CapturePermissionState,
+        cameraEnabled: Bool,
+        microphoneEnabled: Bool,
+        zoomHotkeyMode: ZoomHotkeyMode,
+        systemAudioEnabled: Bool = false
+    ) -> [CapturePermissionKind] {
         rows(
             permissionState: permissionState,
             cameraEnabled: cameraEnabled,
             microphoneEnabled: microphoneEnabled,
-            zoomHotkeyMode: zoomHotkeyMode
+            zoomHotkeyMode: zoomHotkeyMode,
+            systemAudioEnabled: systemAudioEnabled
         )
         .filter(\.blocksRecording)
         .map(\.kind)

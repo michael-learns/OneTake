@@ -9,6 +9,7 @@ enum RecordingEngineError: LocalizedError {
     case outputBufferUnavailable
     case recordingNotActive
     case microphoneCaptureUnavailable(String)
+    case systemAudioUnavailable(String)
     case audioWriteFailed(String)
 
     var errorDescription: String? {
@@ -23,9 +24,73 @@ enum RecordingEngineError: LocalizedError {
             return "No recording is currently active."
         case let .microphoneCaptureUnavailable(message):
             return "Microphone capture failed. \(message)"
+        case let .systemAudioUnavailable(message):
+            return "System audio capture failed. \(message)"
         case let .audioWriteFailed(message):
             return "Audio capture failed. \(message)"
         }
+    }
+}
+
+struct SystemAudioReadinessState {
+    private(set) var isEnabled = false
+    private(set) var timeout: TimeInterval = 0
+    private(set) var didObserveScreenFrame = false
+    private(set) var didReceiveSystemAudioSample = false
+    private(set) var firstSystemAudioSampleTimestamp: CMTime?
+    private(set) var deadline: Date?
+
+    mutating func reset(enabled: Bool, timeout: TimeInterval) {
+        isEnabled = enabled
+        self.timeout = timeout
+        didObserveScreenFrame = false
+        didReceiveSystemAudioSample = false
+        firstSystemAudioSampleTimestamp = nil
+        deadline = nil
+    }
+
+    mutating func noteScreenFrame(at now: Date = Date()) -> Bool {
+        guard isEnabled, didObserveScreenFrame == false else {
+            return false
+        }
+
+        didObserveScreenFrame = true
+        if didReceiveSystemAudioSample == false {
+            deadline = now.addingTimeInterval(timeout)
+            return true
+        }
+
+        return false
+    }
+
+    mutating func noteSystemAudioSample(timestamp: CMTime) -> Bool {
+        guard isEnabled else {
+            return false
+        }
+
+        let isFirstSample = didReceiveSystemAudioSample == false
+        didReceiveSystemAudioSample = true
+        if firstSystemAudioSampleTimestamp == nil {
+            firstSystemAudioSampleTimestamp = timestamp
+        }
+        deadline = nil
+        return isFirstSample
+    }
+
+    func shouldFail(at now: Date = Date()) -> Bool {
+        guard isEnabled,
+              didObserveScreenFrame,
+              didReceiveSystemAudioSample == false,
+              let deadline
+        else {
+            return false
+        }
+
+        return now >= deadline
+    }
+
+    func shouldFailOnStop() -> Bool {
+        isEnabled && didObserveScreenFrame && didReceiveSystemAudioSample == false
     }
 }
 
@@ -73,6 +138,7 @@ final class RecordingEngine: NSObject {
     private let screenQueue = DispatchQueue(label: "SuperScrec.screen-stream")
     private let audioQueue = DispatchQueue(label: "SuperScrec.system-audio-stream")
     private let stateLock = NSLock()
+    private let systemAudioReadinessTimeout: TimeInterval
 
     private var stream: SCStream?
     private var assetWriter: AssetWriterCoordinator?
@@ -80,6 +146,7 @@ final class RecordingEngine: NSObject {
     private var latestCameraImage: CIImage?
     private var outputSize = CGSize.zero
     private var sourceFrame = CGRect.zero
+    private var captureTargetKind: CaptureTarget.Kind?
     private var cameraVisible = true
     private var microphoneMuted = false
     private var microphoneSelection: MicrophoneSelection = .systemDefault
@@ -90,10 +157,17 @@ final class RecordingEngine: NSObject {
     private var isHandlingFailure = false
     private var cameraPreviewLimiter = PreviewFrameLimiter(maxFPS: 60)
     private var screenPreviewLimiter = PreviewFrameLimiter(maxFPS: 60)
+    private var systemAudioReadiness = SystemAudioReadinessState()
+    private var systemAudioReadinessWorkItem: DispatchWorkItem?
 
-    init(sourceProvider: ScreenCaptureSourceProvider, zoomController: ZoomController) {
+    init(
+        sourceProvider: ScreenCaptureSourceProvider,
+        zoomController: ZoomController,
+        systemAudioReadinessTimeout: TimeInterval = 3
+    ) {
         self.sourceProvider = sourceProvider
         self.zoomController = zoomController
+        self.systemAudioReadinessTimeout = systemAudioReadinessTimeout
         super.init()
         cameraCaptureService.delegate = self
         microphoneCaptureService.delegate = self
@@ -103,6 +177,7 @@ final class RecordingEngine: NSObject {
     func startRecording(config: RecordingSessionConfig) async throws {
         let resolved = try sourceProvider.resolveTarget(id: config.captureTarget.id)
         sourceFrame = resolved.target.frame
+        captureTargetKind = resolved.target.kind
         outputSize = config.exportPreset.outputSize(for: resolved.target.pixelSize)
         cameraVisible = config.cameraEnabled
         microphoneMuted = !config.microphoneEnabled
@@ -112,8 +187,10 @@ final class RecordingEngine: NSObject {
         clickHighlightEnabled = config.clickHighlightEnabled
         cameraPreviewLimiter.reset()
         screenPreviewLimiter.reset()
+        systemAudioReadinessWorkItem?.cancel()
         stateLock.withLock {
             isHandlingFailure = false
+            systemAudioReadiness.reset(enabled: config.systemAudioEnabled, timeout: systemAudioReadinessTimeout)
         }
 
         let writer = try AssetWriterCoordinator(config: config, sourceSize: resolved.target.pixelSize)
@@ -179,9 +256,11 @@ final class RecordingEngine: NSObject {
             try? await stream.stopCapture()
             cameraCaptureService.stop()
             microphoneCaptureService.stop()
+            systemAudioReadinessWorkItem?.cancel()
             self.stream = nil
             self.assetWriter = nil
             self.audioMixer = nil
+            self.captureTargetKind = nil
             onPreviewChanged?(.empty)
             throw error
         }
@@ -202,7 +281,11 @@ final class RecordingEngine: NSObject {
         }
         cameraCaptureService.stop()
         microphoneCaptureService.stop()
+        systemAudioReadinessWorkItem?.cancel()
         audioMixer?.finish()
+        let missingSystemAudioTargetKind = stateLock.withLock { () -> CaptureTarget.Kind? in
+            systemAudioReadiness.shouldFailOnStop() ? captureTargetKind : nil
+        }
         stateLock.withLock {
             isRecording = false
             latestCameraImage = nil
@@ -210,9 +293,20 @@ final class RecordingEngine: NSObject {
         cameraPreviewLimiter.reset()
         screenPreviewLimiter.reset()
 
+        if let missingSystemAudioTargetKind {
+            self.stream = nil
+            self.assetWriter = nil
+            self.audioMixer = nil
+            self.captureTargetKind = nil
+            onPreviewChanged?(.empty)
+            await Self.cancelRecordingOutput(assetWriter)
+            throw RecordingEngineError.systemAudioUnavailable(systemAudioUnavailableMessage(for: missingSystemAudioTargetKind))
+        }
+
         self.stream = nil
         self.assetWriter = nil
         self.audioMixer = nil
+        self.captureTargetKind = nil
         onPreviewChanged?(.empty)
         return try await assetWriter.finishWriting()
     }
@@ -268,6 +362,8 @@ final class RecordingEngine: NSObject {
         self.stream = nil
         self.assetWriter = nil
         self.audioMixer = nil
+        self.captureTargetKind = nil
+        systemAudioReadinessWorkItem?.cancel()
         cameraPreviewLimiter.reset()
         screenPreviewLimiter.reset()
         cameraCaptureService.stop()
@@ -287,6 +383,59 @@ final class RecordingEngine: NSObject {
 
         stream.stopCapture { _ in
             assetWriter?.cancelWriting(completion: notifyFailure)
+        }
+    }
+
+    private func noteScreenFrameForSystemAudioReadiness() {
+        let shouldStartMonitoring = stateLock.withLock {
+            systemAudioReadiness.noteScreenFrame()
+        }
+        guard shouldStartMonitoring else { return }
+
+        systemAudioReadinessWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.evaluateSystemAudioReadiness()
+        }
+        systemAudioReadinessWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + systemAudioReadinessTimeout, execute: workItem)
+    }
+
+    private func noteSystemAudioSampleReceived(_ sampleBuffer: CMSampleBuffer) {
+        let didReceiveFirstSample = stateLock.withLock {
+            systemAudioReadiness.noteSystemAudioSample(timestamp: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+        }
+
+        if didReceiveFirstSample {
+            systemAudioReadinessWorkItem?.cancel()
+        }
+    }
+
+    private func evaluateSystemAudioReadiness() {
+        let targetKind = stateLock.withLock { () -> CaptureTarget.Kind? in
+            guard systemAudioReadiness.shouldFail() else {
+                return nil
+            }
+            return captureTargetKind
+        }
+
+        guard let targetKind else { return }
+        handle(error: RecordingEngineError.systemAudioUnavailable(systemAudioUnavailableMessage(for: targetKind)))
+    }
+
+    private func systemAudioUnavailableMessage(for targetKind: CaptureTarget.Kind) -> String {
+        switch targetKind {
+        case .window:
+            return "No app audio was detected for the selected window. Start playback in the captured app and make sure Privacy & Security allows Screen & System Audio Recording. macOS captures window audio at the app level."
+        case .display:
+            return "No system audio was detected for the selected display. Start playback on that display and make sure Privacy & Security allows Screen & System Audio Recording."
+        }
+    }
+
+    private static func cancelRecordingOutput(_ assetWriter: AssetWriterCoordinator) async {
+        await withCheckedContinuation { continuation in
+            assetWriter.cancelWriting {
+                continuation.resume()
+            }
         }
     }
 }
@@ -340,6 +489,10 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
                 return
             }
 
+            if systemAudioEnabled {
+                noteScreenFrameForSystemAudioReadiness()
+            }
+
             var outputBuffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, outputBufferPool, &outputBuffer)
             guard let outputBuffer else {
@@ -375,6 +528,7 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
             debugLogStreamAudioSampleBuffer(sampleBuffer, label: "system-audio")
 #endif
 
+            noteSystemAudioSampleReceived(sampleBuffer)
             audioMixer?.append(sampleBuffer: sampleBuffer, source: .system)
         case .microphone:
             break
