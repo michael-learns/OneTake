@@ -29,6 +29,38 @@ enum RecordingEngineError: LocalizedError {
     }
 }
 
+private struct PreviewFrameLimiter {
+    let maxFPS: Double
+    private var lastEmissionTimestamp: CFTimeInterval?
+
+    init(maxFPS: Double) {
+        self.maxFPS = maxFPS
+    }
+
+    mutating func shouldEmit(at timestamp: CFTimeInterval) -> Bool {
+        guard maxFPS > 0 else {
+            lastEmissionTimestamp = timestamp
+            return true
+        }
+
+        guard let lastEmissionTimestamp else {
+            self.lastEmissionTimestamp = timestamp
+            return true
+        }
+
+        guard timestamp - lastEmissionTimestamp >= (1.0 / maxFPS) else {
+            return false
+        }
+
+        self.lastEmissionTimestamp = timestamp
+        return true
+    }
+
+    mutating func reset() {
+        lastEmissionTimestamp = nil
+    }
+}
+
 final class RecordingEngine: NSObject {
     var onRecordingFailed: ((Error) -> Void)?
     var onPreviewChanged: ((OverlayPreviewState) -> Void)?
@@ -56,7 +88,8 @@ final class RecordingEngine: NSObject {
     private var clickHighlightEnabled = false
     private var isRecording = false
     private var isHandlingFailure = false
-    private var lastPreviewTime: CFTimeInterval = 0
+    private var cameraPreviewLimiter = PreviewFrameLimiter(maxFPS: 60)
+    private var screenPreviewLimiter = PreviewFrameLimiter(maxFPS: 60)
 
     init(sourceProvider: ScreenCaptureSourceProvider, zoomController: ZoomController) {
         self.sourceProvider = sourceProvider
@@ -77,6 +110,8 @@ final class RecordingEngine: NSObject {
         systemAudioEnabled = config.systemAudioEnabled
         cameraLayout = config.cameraLayout
         clickHighlightEnabled = config.clickHighlightEnabled
+        cameraPreviewLimiter.reset()
+        screenPreviewLimiter.reset()
         stateLock.withLock {
             isHandlingFailure = false
         }
@@ -172,6 +207,8 @@ final class RecordingEngine: NSObject {
             isRecording = false
             latestCameraImage = nil
         }
+        cameraPreviewLimiter.reset()
+        screenPreviewLimiter.reset()
 
         self.stream = nil
         self.assetWriter = nil
@@ -231,6 +268,8 @@ final class RecordingEngine: NSObject {
         self.stream = nil
         self.assetWriter = nil
         self.audioMixer = nil
+        cameraPreviewLimiter.reset()
+        screenPreviewLimiter.reset()
         cameraCaptureService.stop()
         microphoneCaptureService.stop()
         onPreviewChanged?(.empty)
@@ -254,9 +293,20 @@ final class RecordingEngine: NSObject {
 
 extension RecordingEngine: CameraCaptureServiceDelegate {
     func cameraCaptureService(_ service: CameraCaptureService, didOutputVideo image: CIImage) {
-        stateLock.withLock {
+        let shouldEmitCameraPreview = stateLock.withLock { () -> Bool in
             latestCameraImage = image
+            return isRecording && cameraVisible
         }
+
+        guard shouldEmitCameraPreview else { return }
+
+        let zoomSnapshot = zoomController.snapshot(for: sourceFrame)
+        guard !zoomSnapshot.isActive else { return }
+
+        emitCameraPreview(
+            cameraImage: image,
+            activeZoomScale: zoomSnapshot.scale
+        )
     }
 }
 
@@ -310,7 +360,7 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
                 clickHighlightEnabled: snapshot.clickHighlightEnabled
             )
             assetWriter.appendVideo(pixelBuffer: outputBuffer, at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
-            emitPreview(
+            emitScreenPreview(
                 screenPixelBuffer: screenPixelBuffer,
                 cameraImage: snapshot.cameraImage,
                 includeCamera: snapshot.cameraVisible,
@@ -357,22 +407,34 @@ extension RecordingEngine: SCStreamOutput, SCStreamDelegate {
     }
 #endif
 
-    private func emitPreview(
+    private func emitScreenPreview(
         screenPixelBuffer: CVPixelBuffer,
         cameraImage: CIImage?,
         includeCamera: Bool,
         zoomSnapshot: ZoomSnapshot
     ) {
         let now = CACurrentMediaTime()
-        guard now - lastPreviewTime >= (1.0 / 12.0) else { return }
+        guard zoomSnapshot.isActive || !includeCamera else { return }
+        guard screenPreviewLimiter.shouldEmit(at: now) else { return }
 
-        lastPreviewTime = now
         onPreviewChanged?(
             compositor.makeOverlayPreview(
                 screenPixelBuffer: screenPixelBuffer,
                 cameraImage: cameraImage,
                 includeCamera: includeCamera,
                 zoomSnapshot: zoomSnapshot
+            )
+        )
+    }
+
+    private func emitCameraPreview(cameraImage: CIImage, activeZoomScale: CGFloat) {
+        let now = CACurrentMediaTime()
+        guard cameraPreviewLimiter.shouldEmit(at: now) else { return }
+
+        onPreviewChanged?(
+            compositor.makeCameraPreview(
+                cameraImage: cameraImage,
+                activeZoomScale: activeZoomScale
             )
         )
     }

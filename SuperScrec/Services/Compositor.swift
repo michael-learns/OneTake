@@ -5,6 +5,7 @@ import CoreImage.CIFilterBuiltins
 import Foundation
 
 final class Compositor {
+    private let overlayPreviewSize = CGSize(width: 320, height: 180)
     private let ciContext = CIContext(options: [
         .useSoftwareRenderer: false
     ])
@@ -68,25 +69,44 @@ final class Compositor {
         includeCamera: Bool,
         zoomSnapshot: ZoomSnapshot
     ) -> OverlayPreviewState {
-        let previewSize = CGSize(width: 320, height: 180)
         let screenImage = CIImage(cvPixelBuffer: screenPixelBuffer)
         let bubbleImage: CIImage
         let mode: OverlayPreviewState.Mode
 
         if zoomSnapshot.isActive {
-            bubbleImage = makeZoomedImage(from: screenImage, outputSize: previewSize, zoomSnapshot: zoomSnapshot)
+            bubbleImage = makeZoomedImage(from: screenImage, outputSize: overlayPreviewSize, zoomSnapshot: zoomSnapshot)
             mode = .zoom
         } else if includeCamera, let cameraImage {
-            bubbleImage = aspectFill(cameraImage, targetSize: previewSize)
+            bubbleImage = aspectFill(cameraImage, targetSize: overlayPreviewSize)
             mode = .camera
         } else {
             return .empty
         }
 
+        return makePreviewState(
+            from: bubbleImage,
+            mode: mode,
+            activeZoomScale: zoomSnapshot.scale
+        )
+    }
+
+    func makeCameraPreview(cameraImage: CIImage, activeZoomScale: CGFloat) -> OverlayPreviewState {
+        makePreviewState(
+            from: aspectFill(cameraImage, targetSize: overlayPreviewSize),
+            mode: .camera,
+            activeZoomScale: activeZoomScale
+        )
+    }
+
+    private func makePreviewState(
+        from image: CIImage,
+        mode: OverlayPreviewState.Mode,
+        activeZoomScale: CGFloat
+    ) -> OverlayPreviewState {
         return OverlayPreviewState(
             mode: mode,
-            image: makeNSImage(from: bubbleImage, size: previewSize),
-            activeZoomScale: zoomSnapshot.scale
+            image: makeNSImage(from: image, size: overlayPreviewSize),
+            activeZoomScale: activeZoomScale
         )
     }
 
