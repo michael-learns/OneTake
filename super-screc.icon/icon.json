@@ -1,0 +1,85 @@
+{
+  "fill" : {
+    "solid" : "display-p3:0.91005,0.93188,0.90348,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "solid" : "display-p3:1.00000,0.57752,0.00000,1.00000"
+          },
+          "glass" : true,
+          "image-name" : "ChatGPT Image Mar 11, 2026 at 07_32_53 PM.png",
+          "name" : "ChatGPT Image Mar 11, 2026 at 07_32_53 PM",
+          "position-specializations" : [
+            {
+              "value" : {
+                "scale" : 1,
+                "translation-in-points" : [
+                  121.140625,
+                  0
+                ]
+              }
+            },
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 1.25,
+                "translation-in-points" : [
+                  72.46875,
+                  -4.01670340408657
+                ]
+              }
+            },
+            {
+              "idiom" : "watchOS",
+              "value" : {
+                "scale" : 1.06,
+                "translation-in-points" : [
+                  121.140625,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position-specializations" : [
+        {
+          "value" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -73.09375,
+              12.4140625
+            ]
+          }
+        },
+        {
+          "idiom" : "watchOS",
+          "value" : {
+            "scale" : 1.06,
+            "translation-in-points" : [
+              -64.125,
+              13.71875
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

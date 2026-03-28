@@ -1,0 +1,298 @@
+{
+  "fill" : {
+    "automatic-gradient" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "display-p3:1.00000,0.99353,0.99033,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "extended-gray:1.00000,1.00000"
+              }
+            }
+          ],
+          "image-name" : "45fb3db41f27664be1069a0c8ad3b558-removebg-preview 2.png",
+          "name" : "45fb3db41f27664be1069a0c8ad3b558-removebg-preview 2",
+          "position-specializations" : [
+            {
+              "value" : {
+                "scale" : 1,
+                "translation-in-points" : [
+                  298.6969482182054,
+                  126.02808295354339
+                ]
+              }
+            },
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 0.84,
+                "translation-in-points" : [
+                  298.6969482182054,
+                  126.02808295354339
+                ]
+              }
+            },
+            {
+              "idiom" : "watchOS",
+              "value" : {
+                "scale" : 0.75,
+                "translation-in-points" : [
+                  314.443449000482,
+                  93.5764761488872
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position-specializations" : [
+        {
+          "value" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -58.4328206949358,
+              -7.557499285300992
+            ]
+          }
+        },
+        {
+          "idiom" : "square",
+          "value" : {
+            "scale" : 0.91,
+            "translation-in-points" : [
+              -7.784242964443592,
+              -8.329857998636271
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "052bb57510f4e32cac5704c5e9523bc6-removebg-preview.png",
+          "name" : "052bb57510f4e32cac5704c5e9523bc6-removebg-preview",
+          "position-specializations" : [
+            {
+              "value" : {
+                "scale" : 1,
+                "translation-in-points" : [
+                  -157.30192209408074,
+                  -142.42803494197267
+                ]
+              }
+            },
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 0.83,
+                "translation-in-points" : [
+                  158.41931060741672,
+                  -181.00109031764663
+                ]
+              }
+            },
+            {
+              "idiom" : "watchOS",
+              "value" : {
+                "scale" : 0.8,
+                "translation-in-points" : [
+                  222.5939569405358,
+                  -156.08774114076903
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position-specializations" : [
+        {
+          "value" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -128.60517046911832,
+              -31.175653462030596
+            ]
+          }
+        },
+        {
+          "idiom" : "square",
+          "value" : {
+            "scale" : 0.91,
+            "translation-in-points" : [
+              -77.95659273862611,
+              -31.948012175365875
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "052bb57510f4e32cac5704c5e9523bc6-removebg-preview.png",
+          "name" : "052bb57510f4e32cac5704c5e9523bc6-removebg-preview",
+          "position-specializations" : [
+            {
+              "value" : {
+                "scale" : 1,
+                "translation-in-points" : [
+                  -70.27828673400745,
+                  -160.2714845366006
+                ]
+              }
+            },
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 0.83,
+                "translation-in-points" : [
+                  -156.78176877232195,
+                  -181.00109031764663
+                ]
+              }
+            },
+            {
+              "idiom" : "watchOS",
+              "value" : {
+                "scale" : 0.8,
+                "translation-in-points" : [
+                  -84.2274332542462,
+                  -156.08774114076903
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position-specializations" : [
+        {
+          "value" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -128.60517046911832,
+              -31.175653462030596
+            ]
+          }
+        },
+        {
+          "idiom" : "square",
+          "value" : {
+            "scale" : 0.91,
+            "translation-in-points" : [
+              -77.95659273862611,
+              -31.948012175365875
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "3e1d582030d20f1cd8bd600c2e00ef59-removebg-preview.png",
+          "name" : "3e1d582030d20f1cd8bd600c2e00ef59-removebg-preview",
+          "position-specializations" : [
+            {
+              "value" : {
+                "scale" : 1,
+                "translation-in-points" : [
+                  0,
+                  139.57732269785674
+                ]
+              }
+            },
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 1.36,
+                "translation-in-points" : [
+                  -3.9856181478097596,
+                  150.8321831719661
+                ]
+              }
+            },
+            {
+              "idiom" : "watchOS",
+              "value" : {
+                "scale" : 1.19,
+                "translation-in-points" : [
+                  57.89756674575381,
+                  139.06573813085174
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position-specializations" : [
+        {
+          "value" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -128.60517046911832,
+              -31.175653462030596
+            ]
+          }
+        },
+        {
+          "idiom" : "square",
+          "value" : {
+            "scale" : 0.91,
+            "translation-in-points" : [
+              -77.95659273862611,
+              -31.948012175365875
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

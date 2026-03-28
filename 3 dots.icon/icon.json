@@ -1,0 +1,111 @@
+{
+  "fill" : {
+    "solid" : "display-p3:0.97723,1.00000,0.97418,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "solid" : "display-p3:0.05722,0.46437,0.96783,1.00000"
+          },
+          "image-name" : "pngtree-line-circle-png-png-image_10023727.png",
+          "name" : "pngtree-line-circle-png-png-image_10023727",
+          "opacity" : 0.77,
+          "position-specializations" : [
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 1.95,
+                "translation-in-points" : [
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position" : {
+        "scale" : 1,
+        "translation-in-points" : [
+          -91.8203125,
+          118.234375
+        ]
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
+          "fill" : {
+            "solid" : "display-p3:0.96783,0.00000,0.05628,1.00000"
+          },
+          "image-name" : "pngtree-line-circle-png-png-image_10023727.png",
+          "name" : "pngtree-line-circle-png-png-image_10023727",
+          "opacity" : 0.5,
+          "position-specializations" : [
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 1.95,
+                "translation-in-points" : [
+                  117.15625,
+                  -124.6640625
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "fill" : {
+            "solid" : "display-p3:0.00000,0.00000,0.00000,1.00000"
+          },
+          "image-name" : "pngtree-line-circle-png-png-image_10023727.png",
+          "name" : "pngtree-line-circle-png-png-image_10023727",
+          "opacity" : 0.26,
+          "position-specializations" : [
+            {
+              "idiom" : "square",
+              "value" : {
+                "scale" : 1.95,
+                "translation-in-points" : [
+                  208.5703125,
+                  -239.078125
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "position" : {
+        "scale" : 1,
+        "translation-in-points" : [
+          -91.8203125,
+          118.234375
+        ]
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

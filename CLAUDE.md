@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-SuperScrec is a macOS screen recording application (macOS 14.0+) built with SwiftUI and ScreenCaptureKit. It supports screen/window capture, webcam overlay, microphone + system audio mixing, zoom controls, and click highlighting.
+OneTake is a macOS screen recording application (macOS 14.0+) built with SwiftUI and ScreenCaptureKit. It supports screen/window capture, webcam overlay, microphone + system audio mixing, zoom controls, and click highlighting.
 
 ## Build & Test Commands
 
@@ -15,16 +15,16 @@ The project uses XcodeGen (`project.yml`) to generate the Xcode project.
 xcodegen generate
 
 # Build
-xcodebuild build -scheme SuperScrec -configuration Debug
+xcodebuild build -scheme OneTake -configuration Debug
 
 # Run all tests
-xcodebuild test -scheme SuperScrec
+xcodebuild test -scheme OneTake
 
 # Run a single test class
-xcodebuild test -scheme SuperScrec -only-testing:SuperScrecTests/ZoomControllerTests
+xcodebuild test -scheme OneTake -only-testing:OneTakeTests/ZoomControllerTests
 
 # Run a single test method
-xcodebuild test -scheme SuperScrec -only-testing:SuperScrecTests/ZoomControllerTests/testZoomRampUp
+xcodebuild test -scheme OneTake -only-testing:OneTakeTests/ZoomControllerTests/testZoomRampUp
 ```
 
 Swift version: 6.0, strict concurrency: `minimal`.
@@ -35,7 +35,7 @@ Swift version: 6.0, strict concurrency: `minimal`.
 
 ### Layers
 
-- **`App/`** — Entry point (`SuperScrecApp.swift`) and `AppState.swift` (~725 lines). `AppState` is the single source of truth: it owns recording lifecycle, permission state, camera/mic toggles, zoom hotkey preferences, and coordinates all services.
+- **`App/`** — Entry point (`OneTakeApp.swift`) and `AppState.swift` (~725 lines). `AppState` is the single source of truth: it owns recording lifecycle, permission state, camera/mic toggles, zoom hotkey preferences, and coordinates all services.
 
 - **`Services/`** — Stateful business logic, each owns a narrow domain:
   - `RecordingEngine` — Orchestrates ScreenCaptureKit streams, asset writing, and camera compositing
@@ -68,7 +68,7 @@ Swift version: 6.0, strict concurrency: `minimal`.
 
 ## Testing
 
-Tests live in `SuperScrecTests/` and use XCTest. Tests cover:
+Tests live in `OneTakeTests/` and use XCTest. Tests cover:
 - `CameraBubbleGeometryTests` — Bubble positioning math
 - `ExportPresetTests` — Output sizing and aspect ratio logic
 - `PermissionRequirementTests` — Permission blocking logic

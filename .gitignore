@@ -1,0 +1,15 @@
+# Build artifacts
+build/
+dist/*.dmg
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# macOS
+.DS_Store
+
+# Project-level generated files that XcodeGen recreates

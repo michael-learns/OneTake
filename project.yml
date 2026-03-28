@@ -1,4 +1,4 @@
-name: SuperScrec
+name: OneTake
 options:
   bundleIdPrefix: com.michaelbayron
   deploymentTarget:
@@ -9,32 +9,33 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     GENERATE_INFOPLIST_FILE: YES
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     INFOPLIST_KEY_LSUIElement: NO
-    INFOPLIST_KEY_NSCameraUsageDescription: SuperScrec uses the camera for the presenter overlay while recording.
-    INFOPLIST_KEY_NSMicrophoneUsageDescription: SuperScrec uses the microphone to capture narration while recording.
+    INFOPLIST_KEY_NSCameraUsageDescription: OneTake uses the camera for the presenter overlay while recording.
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: OneTake uses the microphone to capture narration while recording.
     ENABLE_HARDENED_RUNTIME: NO
     CODE_SIGN_STYLE: Automatic
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
 targets:
-  SuperScrec:
+  OneTake:
     type: application
     platform: macOS
     sources:
-      - path: SuperScrec
+      - path: OneTake
     settings:
       base:
-        PRODUCT_NAME: SuperScrec
+        PRODUCT_NAME: OneTake
         PRODUCT_BUNDLE_IDENTIFIER: com.michaelbayron.superscrec
-  SuperScrecTests:
+  OneTakeTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - path: SuperScrecTests
+      - path: OneTakeTests
     dependencies:
-      - target: SuperScrec
+      - target: OneTake
     settings:
       base:
-        PRODUCT_NAME: SuperScrecTests
+        PRODUCT_NAME: OneTakeTests
         PRODUCT_BUNDLE_IDENTIFIER: com.michaelbayron.superscrec.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SuperScrec.app/Contents/MacOS/SuperScrec"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/OneTake.app/Contents/MacOS/OneTake"
